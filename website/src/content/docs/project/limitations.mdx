@@ -3,7 +3,7 @@ title: Limitations
 description: "What BUI doesn't do yet, said plainly, so you can decide before you ship: accessibility, input methods, native look, GPU backends, platforms, and where the numbers come from."
 section: Project
 order: 15
-sources: ["README.md", "docs/macos-testing.md", "docs/getting-started.md", "ARCHITECTURE.md", "gpu/intern/gpu_d3d11.c", "gpu/intern/gpu_gl.c", "website/src/components/landing/FeelPanel.astro"]
+sources: ["README.md", "docs/macos-testing.md", "docs/getting-started.md", "ARCHITECTURE.md", "gpu/intern/gpu_d3d11.c", "gpu/intern/gpu_vulkan.c", "gpu/CMakeLists.txt", "gpu/intern/gpu_gl.c", "website/src/components/landing/FeelPanel.astro"]
 ---
 
 Read this page before you pick BUI for something you will ship. Everything here is true today; the [roadmap](../roadmap/) says what is planned.
@@ -32,7 +32,7 @@ BUI looks like Blender. It has Blender's Dark and Light themes (other Blender th
 - The **CPU rasterizer** is the default. It works everywhere and needs no GPU.
 - The optional **GPU renderer** is Direct3D 11 on Windows (Direct3D 12 opt-in: `BUI_GPU_API=d3d12`) and OpenGL 3.3 on Linux.
 - **macOS has no GPU renderer** (no Metal), so it always draws on the CPU.
-- Vulkan, Metal and WebGPU backends don't exist yet.
+- **Vulkan is experimental and Windows-only**, enabled in source builds with `-DBUI_GPU_VULKAN=ON`. Native transparent windows require premultiplied-alpha surface support. See [GPU backends](../../concepts/gpu-backends/#experimental-vulkan-windows) for build and runtime dependencies. Linux Vulkan, Metal and WebGPU are not implemented.
 
 ## Platforms
 

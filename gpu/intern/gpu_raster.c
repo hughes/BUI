@@ -282,14 +282,22 @@ static volatile const char g_gpu_api_marker[BUI_GPU_API_MARKER_LEN] = BUI_GPU_AP
 
 void BUI_gpu_set_api(BuiGpuApi api)
 {
-  if (api == BUI_GPU_API_DEFAULT || api == BUI_GPU_API_D3D11 || api == BUI_GPU_API_D3D12) {
+  if (api == BUI_GPU_API_DEFAULT || api == BUI_GPU_API_D3D11 || api == BUI_GPU_API_D3D12 ||
+      api == BUI_GPU_API_VULKAN)
+  {
     g_gpu_api = api;
   }
 }
 
-/* "d3d11" / "d3d12" (any case) at `s`, `n` bytes; BUI_GPU_API_DEFAULT for anything else. */
+/* API names (any case) at `s`, `n` bytes; BUI_GPU_API_DEFAULT for anything else. */
 static BuiGpuApi gpu_api_name(const char *s, size_t n)
 {
+  if (n == 6 && (s[0] | 0x20) == 'v' && (s[1] | 0x20) == 'u' &&
+      (s[2] | 0x20) == 'l' && (s[3] | 0x20) == 'k' && (s[4] | 0x20) == 'a' &&
+      (s[5] | 0x20) == 'n')
+  {
+    return BUI_GPU_API_VULKAN;
+  }
   if (n != 5 || (s[0] | 0x20) != 'd' || s[1] != '3' || (s[2] | 0x20) != 'd' || s[3] != '1') {
     return BUI_GPU_API_DEFAULT;
   }
@@ -313,7 +321,7 @@ BuiGpuApi BUI_gpu_api(void)
     if (api != BUI_GPU_API_DEFAULT) {
       return api;
     }
-    gpu_env_ignored("BUI_GPU_API", env, "d3d11 or d3d12");
+    gpu_env_ignored("BUI_GPU_API", env, "d3d11, d3d12 or vulkan");
   }
   if (g_gpu_api != BUI_GPU_API_DEFAULT) {
     return g_gpu_api;

@@ -262,7 +262,7 @@ If you're starting fresh in Python, the Blender components are the friendliest.
 ### Fast by design
 
 - **Damage rendering**: an idle UI costs 0% CPU, and a hover redraws only the widget it touches.
-- **Opt-in GPU renderer** (Direct3D 11 on Windows, or Direct3D 12 when asked; OpenGL 3.3 on Linux), modeled on Blender's instanced widget drawing. It draws the same pixels as the CPU raster. `BUI_GPU_API=d3d12` picks Direct3D 12 and `BUI_GPU_ADAPTER=high-performance` the discrete GPU of a hybrid laptop ([GPU backends and adapters](https://bui.preetham.top/docs/concepts/gpu-backends/)).
+- **Opt-in GPU renderer** (Direct3D 11 on Windows, or Direct3D 12 when asked; OpenGL 3.3 on Linux), modeled on Blender's instanced widget drawing. It draws the same pixels as the CPU raster. `BUI_GPU_API=d3d12` picks Direct3D 12; source builds can also enable the experimental Windows Vulkan 1.1 backend with `-DBUI_GPU_VULKAN=ON` and select `BUI_GPU_API=vulkan`. `BUI_GPU_ADAPTER=high-performance` selects the discrete GPU of a hybrid laptop ([GPU backends and adapters](https://bui.preetham.top/docs/concepts/gpu-backends/)).
 - **GPU effects**: your own GLSL pixel shader in a canvas (`BK_ITEM_EFFECT`, Rust `Painter::effect`), run on Direct3D and OpenGL in paint order with an image as the fallback; the compile log comes back as a string.
 - **Android** (`platform/android`, [docs/android.md](docs/android.md)): the kit's window host on a `NativeActivity`, so C, Lua and Rust apps run as on a desktop (`Application::run`, `bui.open`); damage-driven rendering, [touch](docs/touch.md) (taps, flings, long presses, pinches) and the soft keyboard; `python platform/android/build.py [--lua DIR | --rust CRATE]` makes a signed APK of 1 to 2 MB. Run on an x86_64 emulator, and on an arm64 phone (the refresh rate, a Rust app on `blenderui::android_main!`).
 - **GPU render targets**: an effect can draw into a texture (`RenderTarget`, `BUI_target_create`, `Painter::effect_to`, `Rgba8` / `Rgba16F` / `Rgba32F`) and sample it in a later pass, so simulations can feed back on themselves. Tested on Direct3D 11; the OpenGL backend has the same code and has not been run.
@@ -1249,6 +1249,14 @@ editor ...) are a separate, larger set.
 
 ## 19. Rendering on the CPU and the GPU
 
+**Experimental Vulkan on Windows:** configure with `-DBUI_GPU_VULKAN=ON`
+(off by default), then run with `BUI_GPU=1 BUI_GPU_API=vulkan` or call
+`BUI_gpu_set_api(BUI_GPU_API_VULKAN)`. Building needs the Vulkan SDK,
+`glslc` and shaderc headers. The Vulkan loader is loaded at run time;
+`shaderc_shared.dll` beside the application enables effects. Native transparent
+windows require premultiplied-alpha surface support. See
+[the build and runtime limits](docs/getting-started.md#experimental-vulkan-windows).
+
 BUI has two renderers, and they draw **the same pixels**.
 
 - **The software raster** (`gpu/intern/gpu_raster.c`) is the default. It draws
@@ -2069,8 +2077,8 @@ wins.
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BUI_GPU`                        | `1` draws native windows on the GPU (Direct3D 11 / OpenGL 3.3). Overrides `bui.set_gpu()`, `Application::gpu()`, `BUI_gpu_set_default()`. `0` turns those defaults off; a window that asks for the GPU itself still gets it. |
 | `BUI_SLUG`                       | GPU text: `1` from glyph outlines (Slug, the default), `0` from a per-glyph atlas.                                                                                                                                           |
-| `BUI_GPU_DEBUG`                  | `1` prints why the GPU renderer couldn't start; `2` also turns on the Direct3D 12 debug layer.                                                                                                                              |
-| `BUI_GPU_API`                    | `d3d11` or `d3d12` (Windows): the Direct3D the GPU renderer uses. Overrides `Application::gpu_api`, `BUI_gpu_set_api()` and `bui build --gpu`.                                                                              |
+| `BUI_GPU_DEBUG`                  | `1` prints why the GPU renderer couldn't start; `2` enables the Direct3D 12 debug layer or Vulkan validation (requires the validation layer).                                                                                                                              |
+| `BUI_GPU_API`                    | `d3d11`, `d3d12`, or `vulkan` (Windows; Vulkan requires a source build with `BUI_GPU_VULKAN=ON`): the graphics API the GPU renderer uses. Overrides `Application::gpu_api`, `BUI_gpu_set_api()` and `bui build --gpu`.                                                                              |
 | `BUI_GPU_ADAPTER`                | `high-performance` (Windows): render on the GPU DXGI picks for performance (a hybrid laptop's discrete one). `default` (the default) keeps the display's.                                                                     |
 | `BUI_CHECK_DAMAGE`               | Testing: `1` draws each partial frame again in full and prints how many pixels the damage missed. Software renderer only. Slow.                                                                                               |
 | `BUI_GPU_WARP`                   | `1` (Windows) creates the Direct3D device (11 or 12) on WARP, the software rasterizer. Handy in VMs and CI.                                                                                                                          |
@@ -2236,7 +2244,8 @@ ship. The tables below have the details.
 - **Rendering.** The CPU rasterizer is the default and works everywhere. The
   optional GPU renderer is Direct3D 11 on Windows (Direct3D 12 opt-in) and
   OpenGL 3.3 on Linux. There is none on macOS (no Metal): macOS always draws on
-  the CPU. Vulkan, Metal and WebGPU backends don't exist yet.
+  the CPU. Windows source builds can enable experimental Vulkan 1.1 with
+  `-DBUI_GPU_VULKAN=ON`; Linux Vulkan, Metal and WebGPU are not implemented.
 - **Platforms.** Windows and Linux (X11; Wayland is experimental) are the
   supported ones. macOS works too: checked by CI and tried by hand on three
   Macs (two Apple Silicon, one Intel), though JavaScript windows are headless there. The npm
@@ -2300,7 +2309,7 @@ ship. The tables below have the details.
 | **egui**                             | BUI panels inside egui, plus a Blender-styled theme                                                                                                         |
 | **More from Blender's source**       | IME on X11 and macOS, search-as-you-type popups, units in number fields, widget drag and drop                                |
 | **macOS GPU and JavaScript windows** | The GPU renderer on Metal (or the OpenGL backend), and Node windows on the main thread                                                                      |
-| **More GPU backends**                | Vulkan / WebGPU drawing the same instance stream as Direct3D 11 and OpenGL                                                                                  |
+| **More GPU backends**                | Vulkan beyond the experimental Windows backend, and WebGPU drawing the same instance stream                                                                                  |
 | **Accessibility**                    | Windows works (UI Automation, through AccessKit); next, AT-SPI (Linux) and NSAccessibility (macOS)                                                          |
 | **Qt parity**                        | Measure against PySide6, run the same programs on Qt and BUI, fill in the missing classes, then `install()` so `import PySide6` programs run unchanged      |
 | **More JavaScript frameworks**       | Angular, Solid and Lit, as thin adapters over `@blender-ui/native` (the layer React, Svelte and Vue share)                                                  |

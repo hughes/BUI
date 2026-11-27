@@ -139,8 +139,12 @@ In short: the GPU halves (or better) the CPU cost per frame. In exchange, the pr
 On macOS, windows draw with the software raster for now. The plan is the GPU renderer on Metal (or the OpenGL backend).
 </ComingSoon>
 
-<ComingSoon feature="Vulkan and WebGPU">
-More GPU backends are planned, drawing the same instance stream as Direct3D 11 and OpenGL.
+Windows source builds can enable the experimental Vulkan 1.1 backend with
+`-DBUI_GPU_VULKAN=ON`. See [GPU backends](../gpu-backends/#experimental-vulkan-windows)
+for the build steps, runtime dependencies and current limits.
+
+<ComingSoon feature="Vulkan beyond Windows and WebGPU">
+Other Vulkan platforms and WebGPU are not implemented.
 </ComingSoon>
 
 ## Next steps

@@ -183,11 +183,23 @@ static DWORD WINAPI device_thread(void *arg)
 
 BuiGpu *bui_gpu_create(void *hwnd, int alpha)
 {
+  const BuiGpuApi api = BUI_gpu_api();
+#ifndef BUI_GPU_VULKAN
+  if (api == BUI_GPU_API_VULKAN) {
+    bui_gpu_fail("Vulkan was not built (BUI_GPU_VULKAN=OFF)", 0);
+    return NULL;
+  }
+#endif
   BuiGpu *g = (BuiGpu *)calloc(1, sizeof(BuiGpu));
   if (!g) {
     return NULL;
   }
-  g->ops = BUI_gpu_api() == BUI_GPU_API_D3D12 ? &bui_gpu_d3d12_ops : &bui_gpu_d3d11_ops;
+  g->ops = api == BUI_GPU_API_D3D12 ? &bui_gpu_d3d12_ops : &bui_gpu_d3d11_ops;
+#ifdef BUI_GPU_VULKAN
+  if (api == BUI_GPU_API_VULKAN) {
+    g->ops = &bui_gpu_vulkan_ops;
+  }
+#endif
   g->hwnd = (HWND)hwnd;
   g->alpha = alpha;
   g->mask_map = (BuiGpuSlot *)calloc(MASK_MAP, sizeof(BuiGpuSlot));
@@ -1308,7 +1320,7 @@ int bui_gpu_present(BuiGpu *g, int full)
     if (g->ops->submit) {
       g->ops->submit(g);
     }
-    return g->has_target && !g->alpha; /* no alpha surface: the renderer is given up */
+    return g->has_target && !g->hwnd && !g->alpha; /* only offscreen frames need no swap chain */
   }
   for (int i = 0; i < g->n_dmg; i++) { /* clamp: DXGI rejects rects outside the buffer */
     RECT *r = &g->dmg[i];

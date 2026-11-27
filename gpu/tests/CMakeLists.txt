@@ -6,6 +6,7 @@ target_link_libraries(bui_gpu_parity PRIVATE bui_gpu)
 if(NOT MSVC)
   target_link_libraries(bui_gpu_parity PRIVATE m)
 endif()
+
 add_test(NAME gpu_parity COMMAND bui_gpu_parity)
 
 add_executable(bui_raster_alpha test_raster_alpha.c)
@@ -30,4 +31,36 @@ if(WIN32)
     add_test(NAME ${t}_d3d12 COMMAND bui_${t})
     set_tests_properties(${t}_d3d12 PROPERTIES ENVIRONMENT "BUI_GPU_API=d3d12")
   endforeach()
+endif()
+
+# An explicit Vulkan run requires that backend; unavailable devices and fallback are failures.
+if(WIN32 AND BUI_GPU AND BUI_GPU_VULKAN)
+  set(_vulkan_tests)
+  foreach(t gpu_parity raster_alpha gpu_effect)
+    add_test(NAME ${t}_vulkan COMMAND bui_${t})
+    list(APPEND _vulkan_tests ${t}_vulkan)
+  endforeach()
+  find_file(BUI_SHADERC_DLL shaderc_shared.dll HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+  add_custom_command(TARGET bui_gpu_effect POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${BUI_SHADERC_DLL}"
+            "$<TARGET_FILE_DIR:bui_gpu_effect>"
+    VERBATIM)
+
+  add_executable(bui_gpu_vulkan_lifecycle test_vulkan_lifecycle.c)
+  target_link_libraries(bui_gpu_vulkan_lifecycle PRIVATE bui_gpu)
+  add_test(NAME gpu_vulkan_lifecycle COMMAND bui_gpu_vulkan_lifecycle)
+  list(APPEND _vulkan_tests gpu_vulkan_lifecycle)
+  foreach(t bui_window_smoke bui_gpu_start_test)
+    add_test(NAME ${t}_vulkan COMMAND $<TARGET_FILE:${t}>)
+    list(APPEND _vulkan_tests ${t}_vulkan)
+  endforeach()
+  set(_validation "${CMAKE_CURRENT_BINARY_DIR}/validation")
+  file(MAKE_DIRECTORY "${_validation}")
+  file(WRITE "${_validation}/vk_layer_settings.txt"
+    "khronos_validation.validate_core = true\nkhronos_validation.thread_safety = true\n"
+    "khronos_validation.validate_sync = true\nkhronos_validation.enable_message_limit = false\n")
+  set_tests_properties(${_vulkan_tests} PROPERTIES
+    ENVIRONMENT "BUI_GPU=1;BUI_GPU_API=vulkan;BUI_GPU_DEBUG=2;VK_LAYER_SETTINGS_PATH=${_validation}"
+    FAIL_REGULAR_EXPRESSION "bui gpu: Vulkan validation (warning|error):"
+    RUN_SERIAL TRUE TIMEOUT 120)
 endif()

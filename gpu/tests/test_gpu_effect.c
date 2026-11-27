@@ -215,6 +215,22 @@ int main(void)
   near3(got, grey, "dialect effect below its clip", 200, 90);
   rgb_at(px, 210, 110, got);
   near3(got, grey, "where the broken effect would be", 210, 110);
+
+  /* Reading the main frame after a frame that draws only into an offscreen target must end
+   * that target's render pass, even when the main image is already in its readback layout. */
+  static uint32_t main_frame[W * H];
+  memcpy(main_frame, px, sizeof(main_frame));
+  const int target = BUI_target_create(16, 16, BUI_TARGET_RGBA8);
+  CHECK(target > 0, "offscreen target creation");
+  BUI_raster_begin_frame(gpu, W, H);
+  CHECK(BUI_raster_effect_to(gpu, target, dialect, inputs, floats_d, 4) == 1,
+        "offscreen-only frame draws: %s", BUI_effect_error(dialect));
+  BUI_raster_end_frame(gpu);
+  px = BUI_raster_pixels(gpu);
+  CHECK(BUI_raster_is_gpu(gpu), "readback after offscreen-only frame keeps the GPU");
+  CHECK(px && memcmp(main_frame, px, sizeof(main_frame)) == 0,
+        "offscreen-only frame preserves the main frame through readback");
+  BUI_texture_free(target);
   BUI_raster_free(gpu);
 
   BUI_effect_free(gradient);
