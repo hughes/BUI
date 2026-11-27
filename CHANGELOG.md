@@ -7,7 +7,8 @@ All notable changes to **blenderui** (BUI). The format follows
 ## [Unreleased]
 
 ### Added
-- **Experimental Windows Vulkan 1.1 renderer**, built with `-DBUI_GPU_VULKAN=ON` (off by default) and selected with `BUI_GPU=1 BUI_GPU_API=vulkan` or `BUI_gpu_set_api(BUI_GPU_API_VULKAN)`. It shares the existing batching, atlases and HLSL widget shaders, with native-window and offscreen rendering, textured meshes, effects and render targets. Building needs the Vulkan SDK, `glslc` and shaderc headers. The Vulkan loader is loaded at run time; an unavailable device uses the software raster. Effects additionally use `shaderc_shared.dll` beside the application. Native transparent windows require a surface with premultiplied-alpha support; otherwise they use the software raster. Linux Vulkan and borrowing a host's Vulkan device or images are not implemented.
+- **Vulkan hosting for native applications:** `GPU_vulkan.h` borrows an existing Vulkan 1.1 device and host frame slots, records native kit drawing into host command buffers, and imports read-only sampled image views with no CPU backing. Imported linear RGB can be encoded by the built-in mesh shader. The host keeps submission, fences and ownership of all borrowed handles.
+- **Experimental Windows Vulkan 1.1 renderer**, built with `-DBUI_GPU_VULKAN=ON` (off by default) and selected with `BUI_GPU=1 BUI_GPU_API=vulkan` or `BUI_gpu_set_api(BUI_GPU_API_VULKAN)`. It shares the existing batching, atlases and HLSL widget shaders, with native-window and offscreen rendering, textured meshes, effects and render targets. Building needs the Vulkan SDK, `glslc` and shaderc headers. The Vulkan loader is loaded at run time; an unavailable device uses the software raster. Effects additionally use `shaderc_shared.dll` beside the application. Native transparent windows require a surface with premultiplied-alpha support; otherwise they use the software raster. Linux Vulkan is not implemented.
 
 ## [0.6.0] - 2026-11-26
 

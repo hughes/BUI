@@ -495,6 +495,13 @@ MeshOut vs_mesh(MeshIn i)
 
 float4 ps_mesh(MeshOut i) : SV_Target
 {
-  const float4 c = i.color * mesh_tex.Sample(mesh_smp, i.uv);
+  float4 texel = mesh_tex.Sample(mesh_smp, i.uv);
+  // Borrowed linear scene views are encoded into the display-colored UI target on the GPU.
+  if (pad_.x > 0.5) {
+    float3 rgb = max(texel.rgb, 0.0);
+    texel.rgb = lerp(rgb * 12.92, 1.055 * pow(rgb, 1.0 / 2.4) - 0.055,
+                      step(0.0031308, rgb));
+  }
+  const float4 c = i.color * texel;
   return premul(c, 1.0);
 }

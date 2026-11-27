@@ -2,6 +2,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "GPU_raster.h"
 #include "gpu_d3d11.h"
+#if defined(_WIN32) && defined(BUI_GPU_VULKAN)
+#  include "gpu_device.h"
+static void external_textures_free(const void *owner);
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -40,6 +44,7 @@ struct BuiRaster {
   BuiGpu *gpu;
   BuiGpu *gpu_pending;
   int gpu_switched; /* the renderer changed: the next frame must be full */
+  int gpu_borrowed; /* only the host may submit, present or read this Vulkan frame */
   /* 0xFF000000 when the frame keeps alpha (premultiplied 0xAARRGGBB, BUI_raster_set_alpha),
    * else 0: the alpha byte stays 0 and the frame is opaque. */
   uint32_t alpha;
@@ -449,6 +454,11 @@ int BUI_raster_gpu_poll(BuiRaster *r)
 
 void BUI_raster_gpu_release(BuiRaster *r)
 {
+#if defined(_WIN32) && defined(BUI_GPU_VULKAN)
+  if (r->gpu_borrowed) {
+    external_textures_free(r->gpu);
+  }
+#endif
   bui_gpu_free(r->gpu_pending);
   r->gpu_pending = NULL;
   if (r->gpu) {
@@ -456,7 +466,38 @@ void BUI_raster_gpu_release(BuiRaster *r)
     r->gpu = NULL;
     r->w = r->h = 0; /* the next frame allocates the CPU frame */
   }
+  r->gpu_borrowed = 0;
 }
+
+#if defined(_WIN32) && defined(BUI_GPU_VULKAN)
+int BUI_raster_vulkan_attach(BuiRaster *r, const BuiVulkanContext *context)
+{
+  if (!r || !context || r->gpu || r->gpu_pending) {
+    return 0;
+  }
+  BuiGpu *gpu = bui_gpu_create_vulkan(context, r->alpha != 0);
+  if (!gpu) {
+    return 0;
+  }
+  r->gpu = gpu;
+  r->gpu_borrowed = 1;
+  r->gpu_switched = 1;
+  raster_alloc(r, r->w, r->h);
+  bui_gpu_begin(gpu, r->w, r->h);
+  return 1;
+}
+
+int BUI_raster_vulkan_begin(BuiRaster *r, VkCommandBuffer command, uint32_t slot)
+{
+  return r && r->gpu_borrowed && bui_gpu_vulkan_begin_host(r->gpu, command, slot);
+}
+
+int BUI_raster_vulkan_end(BuiRaster *r, BuiVulkanImage *image)
+{
+  return r && r->gpu_borrowed && image && bui_gpu_flush_frame(r->gpu) &&
+         bui_gpu_vulkan_end_host(r->gpu, image);
+}
+#endif
 
 int BUI_raster_gpu_pending(const BuiRaster *r)
 {
@@ -593,6 +634,9 @@ int BUI_raster_height(const BuiRaster *r)
 }
 const uint32_t *BUI_raster_pixels(const BuiRaster *r)
 {
+  if (r->gpu_borrowed) {
+    return NULL; /* its command buffer belongs to the host; readback needs its submission */
+  }
   if (r->gpu) { /* read the GPU frame back (tests, screenshots) */
     BuiRaster *m = (BuiRaster *)r;
     if (!m->prev) {
@@ -2183,6 +2227,9 @@ typedef struct BuiTexture {
   int w, h;
   uint8_t *rgba; /* NULL for a render target */
   int target;    /* 0: a CPU texture; else 1 + BUI_TARGET_* (BUI_target_create) */
+  const void *external_owner;
+  uint64_t external_view;
+  int external_layout, external_linear;
   unsigned gen;  /* bumped by every update */
   struct {
     unsigned gen; /* the generation this update produced */
@@ -2303,6 +2350,60 @@ int BUI_target_create(int w, int h, int format)
   return tex_register(t); /* no CPU copy: the device makes it on first use */
 }
 
+#if defined(_WIN32) && defined(BUI_GPU_VULKAN)
+static int external_texture_valid(const BuiVulkanTexture *v)
+{
+  return v && v->view && v->width > 0 && v->height > 0 && v->width <= 16384 &&
+         v->height <= 16384 && (v->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+                              v->layout == VK_IMAGE_LAYOUT_GENERAL);
+}
+
+static void external_texture_set(BuiTexture *t, const BuiVulkanTexture *v)
+{
+  t->w = v->width;
+  t->h = v->height;
+  t->external_view = (uint64_t)(uintptr_t)v->view;
+  t->external_layout = (int)v->layout;
+  t->external_linear = v->linear != 0;
+  t->gen++;
+}
+
+int BUI_texture_vulkan_import(BuiRaster *r, const BuiVulkanTexture *v)
+{
+  if (!r || !r->gpu_borrowed || !external_texture_valid(v) ||
+      bui_gpu_vulkan_is_output(r->gpu, v->view)) {
+    return 0;
+  }
+  BuiTexture *t = (BuiTexture *)calloc(1, sizeof(*t));
+  if (!t) {
+    return 0;
+  }
+  t->external_owner = r->gpu;
+  external_texture_set(t, v);
+  return tex_register(t);
+}
+
+int BUI_texture_vulkan_update(int id, const BuiVulkanTexture *v)
+{
+  BuiTexture *t = tex_get(id);
+  if (!t || !t->external_owner || !external_texture_valid(v) ||
+      bui_gpu_vulkan_is_output((const BuiGpu *)t->external_owner, v->view)) {
+    return 0;
+  }
+  external_texture_set(t, v);
+  return 1;
+}
+
+static void external_textures_free(const void *owner)
+{
+  for (int i = 0; i < g_tex_slots; i++) {
+    if (g_tex[i] && g_tex[i]->external_owner == owner) {
+      BUI_texture_free(g_tex[i]->id);
+    }
+  }
+}
+#endif
+
 int BUI_texture_update(int tex, int x, int y, int w, int h, const void *rgba, int pitch)
 {
   BuiTexture *t = tex_get(tex);
@@ -2360,6 +2461,10 @@ int bui_texture_view(int tex, BuiTexView *r_view)
   r_view->rgba = t->rgba;
   r_view->gen = t->gen;
   r_view->target = t->target;
+  r_view->external_owner = t->external_owner;
+  r_view->external_view = t->external_view;
+  r_view->external_layout = t->external_layout;
+  r_view->external_linear = t->external_linear;
   return 1;
 }
 
@@ -2605,6 +2710,9 @@ void BUI_raster_mesh(BuiRaster *r,
     return;
   }
   const BuiTexture *t = tex ? tex_get(tex) : NULL;
+  if (t && t->external_owner) {
+    return; /* a borrowed device image has no software representation */
+  }
   if (t && !t->rgba) {
     t = NULL; /* a render target: nothing to sample on the CPU */
   }
@@ -5168,6 +5276,9 @@ static void be_build(TextRun *e, const FontSlot *fs)
 #ifdef _WIN32
 int BUI_raster_present_native(BuiRaster *r, void *window_handle, int full)
 {
+  if (r->gpu_borrowed) {
+    return 0;
+  }
   if (r->gpu) {
     if (!bui_gpu_present(r->gpu, full)) {
       gpu_drop(r); /* device lost: the software raster takes over */

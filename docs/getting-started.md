@@ -69,7 +69,8 @@ load `shaderc_shared.dll` from the application's directory. Without it, ordinary
 widgets still render and effects report a compiler error for their fallback path.
 Native transparent windows need a surface that supports premultiplied alpha;
 otherwise they use the CPU. Offscreen alpha rendering is supported. Linux Vulkan
-and importing a host's Vulkan device or images are not implemented.
+is not implemented. C/C++ hosts can [borrow a Vulkan device and sampled image views](vulkan-host.md)
+through `GPU_vulkan.h`, recording native kit drawing in their own command buffers.
 
 Run `ctest --test-dir build-vulkan -C Release -R vulkan --output-on-failure`.
 These tests require `VK_LAYER_KHRONOS_validation`, enable core, thread-safety

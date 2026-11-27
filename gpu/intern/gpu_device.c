@@ -119,11 +119,8 @@ static int atlas_place(BuiGpuAtlas *a, int w, int h, int *r_x, int *r_y)
  * \{ */
 
 /* The device and what the core keeps on it from the start. */
-static int device_init(BuiGpu *g)
+int bui_gpu_init_resources(BuiGpu *g)
 {
-  if (!g->ops->init(g)) {
-    return 0;
-  }
   const char *max_env = getenv("BUI_GPU_MAX_TEXTURE"); /* tests: force tiling */
   if (max_env && atoi(max_env) >= 64) {
     g->max_tex = atoi(max_env) < g->max_tex ? atoi(max_env) : g->max_tex;
@@ -137,6 +134,11 @@ static int device_init(BuiGpu *g)
     return bui_gpu_fail("atlas", 0);
   }
   return 1;
+}
+
+static int device_init(BuiGpu *g)
+{
+  return g->ops->init(g) && bui_gpu_init_resources(g);
 }
 
 /* Everything on the device, the backend's own objects last. */
@@ -211,6 +213,27 @@ BuiGpu *bui_gpu_create(void *hwnd, int alpha)
   }
   return g;
 }
+
+#ifdef BUI_GPU_VULKAN
+BuiGpu *bui_gpu_create_vulkan(const BuiVulkanContext *context, int alpha)
+{
+  BuiGpu *g = (BuiGpu *)calloc(1, sizeof(*g));
+  if (!g) {
+    return NULL;
+  }
+  g->ops = &bui_gpu_vulkan_ops;
+  g->alpha = alpha;
+  g->borrowed = 1;
+  g->mask_map = (BuiGpuSlot *)calloc(MASK_MAP, sizeof(BuiGpuSlot));
+  g->img_map = (BuiGpuSlot *)calloc(IMG_MAP, sizeof(BuiGpuSlot));
+  if (!g->mask_map || !g->img_map || !bui_gpu_vulkan_init_host(g, context)) {
+    bui_gpu_free(g);
+    return NULL;
+  }
+  g->state = 1;
+  return g;
+}
+#endif
 
 int bui_gpu_state(BuiGpu *g, int wait)
 {
@@ -345,6 +368,26 @@ static void dtex_get(BuiGpu *g, int id)
   if (t->id == id && t->gen == v.gen) {
     return;
   }
+  if (v.external_owner) {
+    if (v.external_owner != g || g->ops->api != BUI_GPU_API_VULKAN) {
+      return;
+    }
+#ifdef BUI_GPU_VULKAN
+    flush(g);
+    if (t->id) {
+      dtex_release(g, t);
+    }
+    t->tex = bui_gpu_vulkan_import(g, &v);
+    if (t->tex) {
+      t->id = id;
+      t->gen = v.gen;
+      t->w = v.w;
+      t->h = v.h;
+      t->target = 0;
+    }
+#endif
+    return;
+  }
   if (t->id == id && t->w == v.w && t->h == v.h) {
     /* updated: draws recorded so far still need the old pixels */
     flush(g);
@@ -442,6 +485,10 @@ void bui_gpu_mesh(BuiGpu *g,
 {
   n_idx -= n_idx % 3;
   if (n_idx <= 0 || n_vtx <= 0) {
+    return;
+  }
+  BuiTexView view;
+  if (tex && bui_texture_view(tex, &view) && view.external_owner && view.external_owner != g) {
     return;
   }
   dtex_sweep(g);
@@ -689,6 +736,12 @@ int bui_gpu_effect(BuiGpu *g,
   BuiEffectView v;
   if (!bui_effect_view(effect, &v)) {
     return 0;
+  }
+  for (int k = 0; k < v.n_inputs; k++) {
+    BuiTexView input;
+    if (bui_texture_view(inputs[k], &input) && input.external_owner && input.external_owner != g) {
+      return 0; /* an imported image belongs to its attached raster */
+    }
   }
   dfx_sweep(g);
   BuiGpuDevFx *f = dfx_get(g, &v);
@@ -1236,7 +1289,7 @@ void bui_gpu_damage(BuiGpu *g, int x, int y, int w, int h)
 
 static int slack_cap(const BuiGpu *g, int need)
 {
-  if (g->alpha) {
+  if (g->alpha || g->borrowed) {
     return need;
   }
   const int cap = (need + GPU_SLACK - 1) / GPU_SLACK * GPU_SLACK;
@@ -1245,7 +1298,7 @@ static int slack_cap(const BuiGpu *g, int need)
 
 static int slack_fits(const BuiGpu *g, int cap, int need)
 {
-  return cap >= need && (g->alpha ? cap == need : cap - need < 2 * GPU_SLACK);
+  return cap >= need && ((g->alpha || g->borrowed) ? cap == need : cap - need < 2 * GPU_SLACK);
 }
 
 static int ensure_target(BuiGpu *g)
@@ -1282,6 +1335,17 @@ static void flush(BuiGpu *g)
   }
   g->n_b = g->n_inst = g->n_tv = g->n_mv = g->n_mi = g->n_fx = g->n_fxf = 0;
 }
+
+#ifdef BUI_GPU_VULKAN
+int bui_gpu_flush_frame(BuiGpu *g)
+{
+  if (!ensure_target(g)) {
+    return 0;
+  }
+  flush(g);
+  return 1;
+}
+#endif
 
 static int ensure_swap(BuiGpu *g)
 {
