@@ -2589,6 +2589,8 @@ int BK_configure(BKContext *ctx, int w, int h)
     ctx->win_w = w;
     ctx->win_h = h;
     ctx->layout_dirty = true;
+  }
+  if (ctx->layout_dirty) {
     layout(ctx);
     bk_views_check(ctx);
   }

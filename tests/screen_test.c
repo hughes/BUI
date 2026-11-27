@@ -218,8 +218,70 @@ static void drag(int x0, int y0, int x1, int y1, int mods)
   render();
 }
 
+typedef struct ConfigureLayoutTest {
+  BKContext *ctx;
+  BKNode *root, *child;
+  int notifications;
+  bool rebuild;
+} ConfigureLayoutTest;
+
+static void configure_layout_emit(void *data, BKNode *node, int kind, void *ref, double a, double b)
+{
+  (void)ref, (void)a, (void)b;
+  ConfigureLayoutTest *test = data;
+  if (kind != BK_EV_CONFIGURE || node != test->root) {
+    return;
+  }
+  test->notifications++;
+  if (test->rebuild) {
+    test->rebuild = false;
+    BK_node_remove(test->root, test->child);
+    BK_node_free(test->child);
+    test->child = BK_node_new("button");
+    BK_node_add(test->root, test->child, -1);
+    /* A configure handler may rebuild children and configure again before drawing. */
+    CHECK(BK_configure(test->ctx, W, H) == 0);
+    int rect[4];
+    BK_node_rect(test->child, rect);
+    CHECK(rect[2] > 0 && rect[3] > 0);
+  }
+}
+
+static void test_configure_pending_layout(void)
+{
+  ConfigureLayoutTest test = {0};
+  test.root = BK_node_new("column");
+  test.child = BK_node_new("button");
+  BK_node_add(test.root, test.child, -1);
+  BK_set_num(test.root, "events", 1);
+  test.ctx = BK_context_new(test.root);
+  test.rebuild = true;
+  BKHost host = {0};
+  host.data = &test;
+  host.emit = configure_layout_emit;
+  BK_context_set_host(test.ctx, &host);
+  CHECK(BK_configure(test.ctx, W, H) == 1);
+  CHECK(test.notifications == 1 && !test.rebuild);
+
+  BK_node_remove(test.root, test.child);
+  BK_node_free(test.child);
+  test.child = BK_node_new("button");
+  BK_node_add(test.root, test.child, -1);
+  int rect[4];
+  BK_node_rect(test.child, rect);
+  CHECK(rect[2] == 0 && rect[3] == 0);
+  CHECK(BK_configure(test.ctx, W, H) == 0);
+  BK_node_rect(test.child, rect);
+  CHECK(rect[2] > 0 && rect[3] > 0);
+  CHECK(BK_configure(test.ctx, W, H) == 0);
+  CHECK(test.notifications == 1); /* unchanged geometry does not notify again */
+  BK_context_free(test.ctx);
+  BK_node_free(test.root);
+}
+
 int main(void)
 {
+  test_configure_pending_layout(); /* no raster, window or render is needed */
   BKNode *screen = BK_node_new("screen");
   BKNode *a0 = BK_node_new("area");
   CHECK(screen && a0);

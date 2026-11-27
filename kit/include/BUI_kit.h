@@ -868,8 +868,9 @@ BKNode *BK_context_root(BKContext *ctx);
  * into another raster, or BK_context_free. */
 int BK_render(BKContext *ctx, BuiRaster *r, int w, int h, int full);
 /* The window is now w x h: lays out and reports the geometry (BK_EV_CONFIGURE) without drawing,
- * so a host whose handlers rebuild the tree does that before the first draw at the new size.
- * Returns 1 when the size changed. BK_render does the same, so calling this is optional. */
+ * including pending layout changes when the window size is unchanged. A host can query rebuilt
+ * nodes' geometry before rendering. Returns 1 only when the size changed.
+ * BK_render does the same, so calling this is optional. */
 int BK_configure(BKContext *ctx, int w, int h);
 int BK_needs_render(BKContext *ctx);
 

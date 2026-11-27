@@ -1598,7 +1598,8 @@ input, popups, focus and undo, a **host** that receives events, and
 on BUI that way. Guide: [docs/c-api.md](docs/c-api.md).
 
 To embed BUI in your own renderer, render the kit into a `BuiRaster` and blit
-it (as `bui.qt.BuiCanvas` does inside Qt). A separate, lower-level layer,
+it (as `bui.qt.BuiCanvas` does inside Qt). Call `BK_configure(ctx, w, h)` before
+querying rebuilt nodes' geometry, including when the window size is unchanged. A separate, lower-level layer,
 **render sinks** (`api/bui_c_api.h`), hands the triangles, lines and text of
 the immediate-mode GPU seam to your renderer; the Qt/QPainter backend and the
 SVG recorder use it. Guide: [INTEGRATION.md](INTEGRATION.md).

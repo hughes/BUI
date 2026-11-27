@@ -3,6 +3,10 @@
 Everything the Python APIs draw is a tree of kit nodes. You can use the kit
 directly from C: link `bui::kit` (it pulls in `bui::gpu` and `bui::core`).
 
+After changing the tree, call `BK_configure(ctx, width, height)` before querying
+node geometry. It lays out pending changes without rendering, even at the same
+window size; its return value is 1 only when the window size changed.
+
 ```cmake
 add_subdirectory(BUI)
 target_link_libraries(myapp PRIVATE bui::kit)
