@@ -27,6 +27,39 @@ target_include_directories(bui_gpu PUBLIC
   ${BUI_SOURCE_DIR}/core/include
 )
 target_link_libraries(bui_gpu PUBLIC bui::core)
+# Opt-in Vulkan backend over the same batching/atlas core as Direct3D. The shaders use the
+# existing HLSL source; generated SPIR-V stays in the build tree.
+option(BUI_GPU_VULKAN "Build the experimental Windows Vulkan renderer (needs the Vulkan SDK)" OFF)
+if(BUI_GPU_VULKAN AND BUI_GPU)
+  if(NOT WIN32)
+    message(FATAL_ERROR "BUI_GPU_VULKAN currently requires Windows")
+  endif()
+  find_package(Vulkan REQUIRED)
+  find_program(BUI_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+  find_path(BUI_SHADERC_INCLUDE_DIR shaderc/shaderc.h HINTS "$ENV{VULKAN_SDK}/Include" REQUIRED)
+  set(_vk_header "/* Generated from gpu/shaders/bui_ui.hlsl. Do not edit. */\n#include <stdint.h>\n")
+  foreach(entry vs_quad ps_quad vs_tri ps_tri vs_mesh ps_mesh)
+    if(entry MATCHES "^vs_")
+      set(stage vertex)
+    else()
+      set(stage fragment)
+    endif()
+    set(output "${CMAKE_CURRENT_BINARY_DIR}/${entry}.inc")
+    add_custom_command(OUTPUT "${output}"
+      COMMAND "${BUI_GLSLC}" -x hlsl --target-env=vulkan1.1 -O -fauto-map-locations
+              -ftexture-binding-base 2 -fsampler-binding-base 18
+              "-fshader-stage=${stage}" "-fentry-point=${entry}" -mfmt=c
+              "${CMAKE_CURRENT_SOURCE_DIR}/shaders/bui_ui.hlsl" -o "${output}"
+      DEPENDS shaders/bui_ui.hlsl VERBATIM)
+    list(APPEND _vk_shaders "${output}")
+    string(APPEND _vk_header "static const uint32_t bui_vk_${entry}[] =\n#include \"${entry}.inc\"\n;\n")
+  endforeach()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gpu_vulkan_shaders.h" CONTENT "${_vk_header}")
+  target_sources(bui_gpu PRIVATE intern/gpu_vulkan.c ${_vk_shaders})
+  target_compile_definitions(bui_gpu PRIVATE BUI_GPU_VULKAN=1)
+  target_include_directories(bui_gpu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
+                             "${BUI_SHADERC_INCLUDE_DIR}" ${Vulkan_INCLUDE_DIRS})
+endif()
 if(NOT MSVC)
   target_link_libraries(bui_gpu PRIVATE m)
 endif()

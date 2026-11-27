@@ -33,6 +33,8 @@ BUI runs on Windows, Linux and macOS. Windows and Linux are fully supported; mac
 - **JavaScript:** the npm packages ship a prebuilt addon and the `bui-runtime` for **Windows x64**.
 - **Video:** Media Foundation, loaded at run time (Windows "N" editions without the Media Feature Pack start normally and report no video). H.264 always; HEVC, VP9 and AV1 with Microsoft's Store extensions. Tested on Windows 11 (Ryzen 7 5800U, Radeon graphics).
 
+Experimental Windows Vulkan 1.1 is available with `-DBUI_GPU_VULKAN=ON` in a source build. It needs the Vulkan SDK, `glslc` and shaderc headers. See [GPU backends](../../concepts/gpu-backends/#experimental-vulkan-windows) for selection and runtime limits.
+
 ## Linux
 
 - **Window:** a native X11 host, and an experimental native Wayland host (CPU renderer; the GPU renderer keeps X11 through XWayland on a Wayland session).
@@ -79,7 +81,7 @@ The GPU renderer on Metal (or the OpenGL backend), and Node windows on the main 
 
 <StatusTable rows={[
   ["WebAssembly", "partial", "Rust apps run in a browser <code>&lt;canvas&gt;</code> (<code>blenderui-web</code>, software raster only); the React and DOM-like APIs on top not yet"],
-  ["Vulkan and WebGPU", "planned", "More GPU backends drawing the same instance stream"],
+  ["Vulkan beyond Windows and WebGPU", "planned", "Windows Vulkan 1.1 is experimental in source builds; other Vulkan platforms and WebGPU are not implemented"],
   ["npm addons for musl and arm64 Linux", "planned", "Prebuilt for Windows x64, Linux x64 (glibc) and macOS; build the addon from source elsewhere"],
 ]} />
 

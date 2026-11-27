@@ -6,6 +6,9 @@ All notable changes to **blenderui** (BUI). The format follows
 
 ## [Unreleased]
 
+### Added
+- **Experimental Windows Vulkan 1.1 renderer**, built with `-DBUI_GPU_VULKAN=ON` (off by default) and selected with `BUI_GPU=1 BUI_GPU_API=vulkan` or `BUI_gpu_set_api(BUI_GPU_API_VULKAN)`. It shares the existing batching, atlases and HLSL widget shaders, with native-window and offscreen rendering, textured meshes, effects and render targets. Building needs the Vulkan SDK, `glslc` and shaderc headers. The Vulkan loader is loaded at run time; an unavailable device uses the software raster. Effects additionally use `shaderc_shared.dll` beside the application. Native transparent windows require a surface with premultiplied-alpha support; otherwise they use the software raster. Linux Vulkan and borrowing a host's Vulkan device or images are not implemented.
+
 ## [0.6.0] - 2026-11-26
 
 ### Added

@@ -37,6 +37,7 @@ cmake --build build
 | `BUI_BUILD_IMGUI` | `ON` when a C++ compiler is present | Dear ImGui on BUI (`bui::imgui`), its C API (`bui_cimgui`), demo and test |
 | `BUI_IMGUI_BLENDER_WIDGETS` | `OFF` | Dear ImGui's widgets become Blender's (an edited `imgui_widgets.cpp`) |
 | `BUI_WARNINGS_AS_ERRORS` | `OFF` | Only affects GCC and Clang today: when `OFF` the build adds `-Wno-error`; when `ON` it doesn't. It never adds `-Werror` or `/WX` by itself. |
+| `BUI_GPU_VULKAN` | `OFF` | Experimental Windows Vulkan 1.1 renderer; requires the Vulkan SDK, `glslc` and shaderc headers. See [Vulkan](#experimental-vulkan-windows). |
 | `BUI_SLUG` | `ON` | GPU text from glyph outlines (Slug) by default; `OFF` makes the glyph atlas the default (switchable at run time either way) |
 | `BUI_IMAGE_SVG` | `ON` | SVG images through the kit's nanosvg (no extra code: Blender's icons use it already) |
 | `BUI_IMAGE_TIFF`, `BUI_IMAGE_HEIC` | `ON` | TIFF (libtiff) and HEIC (the OS's decoder, loaded at run time) images. The other formats have a `BUI_IMAGE_*` option too (`features.json`) |
@@ -45,6 +46,35 @@ cmake --build build
 | `BUI_A11Y` | `OFF` | Screen readers (UI Automation on Windows) through the `bui-a11y` crate in `platform/a11y/`; needs cargo |
 | `BUI_TEXT_FREETYPE` | `ON` | Rasterize glyphs with the vendored FreeType 2.13.3, the way Blender's BLF does (light hinting, gamma 1.43, Inter's optical size). `OFF` uses stb_truetype. Ignored when `BUI_TEXT_GDI` is on. |
 | `BUI_TEXT_GDI` | `OFF` | Use Windows' GDI text engine and system fonts instead of the portable engine (embedded Inter, Slug on the GPU) |
+
+### Experimental Vulkan (Windows)
+
+Vulkan 1.1 is an optional source-build backend. It shares the existing GPU
+batching, atlases and widget shaders. Build with the Vulkan SDK (`VULKAN_SDK`
+set), including `glslc` and shaderc headers:
+
+```sh
+cmake -S . -B build-vulkan -DBUI_GPU_VULKAN=ON
+cmake --build build-vulkan --config Release
+```
+
+Run with `BUI_GPU=1` and `BUI_GPU_API=vulkan`, or call
+`BUI_gpu_set_api(BUI_GPU_API_VULKAN)` before creating a GPU raster.
+The environment variable works from every binding; no Rust enum variant or
+`bui build --gpu vulkan` option is provided yet.
+
+The backend loads the Vulkan loader at run time. If it cannot create a device,
+the raster stays on the CPU; `BUI_GPU_DEBUG=1` reports why. Effects additionally
+load `shaderc_shared.dll` from the application's directory. Without it, ordinary
+widgets still render and effects report a compiler error for their fallback path.
+Native transparent windows need a surface that supports premultiplied alpha;
+otherwise they use the CPU. Offscreen alpha rendering is supported. Linux Vulkan
+and importing a host's Vulkan device or images are not implemented.
+
+Run `ctest --test-dir build-vulkan -C Release -R vulkan --output-on-failure`.
+These tests require `VK_LAYER_KHRONOS_validation`, enable core, thread-safety
+and synchronization checks, and fail on any Vulkan warning or error.
+`BUI_GPU_DEBUG=2` enables the same validation messages in an application.
 
 ## 2. Use it from Python
 
@@ -94,8 +124,8 @@ shared (`bui.host`).
 | `BUI_HOST=tk` | Force the stdlib-Tk window host even where the native host exists |
 | `BUI_UI_SCALE` | Fix the UI scale (for example `1.5`) instead of following the monitor's DPI |
 | `BUI_GPU=1` | Draw native windows on the GPU (Direct3D 11 on Windows, or 12 with `BUI_GPU_API`; OpenGL 3.3 on Linux). Overrides the app-wide defaults `bui.set_gpu()`, `Application::gpu()` and `BUI_gpu_set_default()`. `BUI_GPU=0` turns those defaults off, but a window that asks for the GPU itself (`Tk(gpu=True)`, `WindowOptions { gpu: Some(true) }`, `BK_window_set_gpu`) still gets it. |
-| `BUI_GPU_DEBUG=1` | Print why the GPU renderer could not start; `2` also turns on the Direct3D 12 debug layer |
-| `BUI_GPU_API` | `d3d11` (default) or `d3d12` (Windows): the Direct3D the GPU renderer uses. Overrides `Application::gpu_api()`, `BUI_gpu_set_api()` and `bui build --gpu` |
+| `BUI_GPU_DEBUG=1` | Print why the GPU renderer could not start; `2` enables the Direct3D 12 debug layer or Vulkan validation (requires the validation layer) |
+| `BUI_GPU_API` | `d3d11` (default), `d3d12`, or `vulkan` (Windows; Vulkan must be enabled at build time): the graphics API the GPU renderer uses. Overrides `Application::gpu_api()`, `BUI_gpu_set_api()` and `bui build --gpu` |
 | `BUI_GPU_ADAPTER=high-performance` | Windows: render on the GPU DXGI picks for high performance (the discrete one of a hybrid laptop) instead of the display's |
 | `BUI_FONT`, `BUI_FONT_DIR` | A font file to replace the embedded Inter UI font, and an extra font folder |
 | `BUI_SLUG` | `0` draws GPU text from a per-glyph bitmap atlas instead of glyph outlines (Slug); `1` forces Slug. Overrides `bui.set_slug()` / `.slug()` / `BUI_gpu_set_slug()` |

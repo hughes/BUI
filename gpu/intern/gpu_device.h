@@ -7,7 +7,8 @@
  * and the damage of each present. What only a graphics API can do (making textures, compiling
  * effects, drawing the batches, presenting) is a backend's BuiGpuOps table:
  *  - gpu_d3d11.c: Direct3D 11 (the default on Windows);
- *  - gpu_d3d12.c: Direct3D 12 (opt-in: BUI_gpu_set_api, BUI_GPU_API).
+ *  - gpu_d3d12.c: Direct3D 12 (opt-in: BUI_gpu_set_api, BUI_GPU_API);
+ *  - gpu_vulkan.c: Vulkan 1.1 (opt-in build and API selection).
  * One device is one backend for its whole life: the table is picked when the device is created
  * (BUI_gpu_api, GPU_raster.h), and Direct3D 12 falls back to Direct3D 11 when it cannot start.
  * Blender splits its GPU module the same way: gpu/intern holds what every backend shares and
@@ -89,6 +90,9 @@ typedef struct BuiGpuOps {
 
 extern const BuiGpuOps bui_gpu_d3d11_ops;
 extern const BuiGpuOps bui_gpu_d3d12_ops;
+#ifdef BUI_GPU_VULKAN
+extern const BuiGpuOps bui_gpu_vulkan_ops;
+#endif
 
 /* -------------------------------------------------------------------- */
 /** \name Recorded draws

@@ -58,11 +58,22 @@ int main(void)
   check("api default", BUI_gpu_api() == BUI_GPU_API_D3D11);
   BUI_gpu_set_api(BUI_GPU_API_D3D12);
   check("api set by the app", BUI_gpu_api() == BUI_GPU_API_D3D12);
+  BUI_gpu_set_api((BuiGpuApi)7);
+  check("api: an unknown value is ignored", BUI_gpu_api() == BUI_GPU_API_D3D12);
   set_env("BUI_GPU_API", "d3d11");
   check("BUI_GPU_API overrides the app", BUI_gpu_api() == BUI_GPU_API_D3D11);
   set_env("BUI_GPU_API", "vulkan");
-  check("BUI_GPU_API: a value it doesn't take falls back to the app's", BUI_gpu_api() == BUI_GPU_API_D3D12);
+  check("BUI_GPU_API=vulkan overrides the app", BUI_gpu_api() == BUI_GPU_API_VULKAN);
+  set_env("BUI_GPU_API", "unknown-api");
+  check("BUI_GPU_API: a value it doesn't take falls back to the app's",
+        BUI_gpu_api() == BUI_GPU_API_D3D12);
   set_env("BUI_GPU_API", NULL);
+  BUI_gpu_set_api(BUI_GPU_API_VULKAN);
+  check("Vulkan set by the app", BUI_gpu_api() == BUI_GPU_API_VULKAN);
+  set_env("BUI_GPU_API", "d3d12");
+  check("BUI_GPU_API=d3d12 overrides the app's Vulkan", BUI_gpu_api() == BUI_GPU_API_D3D12);
+  set_env("BUI_GPU_API", NULL);
+  check("api back to the app's Vulkan", BUI_gpu_api() == BUI_GPU_API_VULKAN);
   BUI_gpu_set_api(BUI_GPU_API_DEFAULT);
   check("api back to the default", BUI_gpu_api() == BUI_GPU_API_D3D11);
 
