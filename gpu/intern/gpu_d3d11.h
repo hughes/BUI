@@ -146,6 +146,9 @@ typedef struct BuiTexView {
   unsigned gen;        /* bumped by every update */
   int target;          /* 0: a CPU texture (RGBA8); else 1 + BUI_TARGET_* of a render target */
   int linear;          /* a target's filter */
+  const void *external_owner; /* a read-only backend image, bound to one device */
+  uint64_t external_view;
+  int external_layout, external_linear;
 } BuiTexView;
 int bui_texture_view(int tex, BuiTexView *r_view); /* 0 when not live */
 /* Rects (x, y, w, h) updated after `since`; -1 when the log no longer

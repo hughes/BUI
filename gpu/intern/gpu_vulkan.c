@@ -31,23 +31,25 @@
  * Vulkan loader or shader compiler installed. The process keeps the modules, as on D3D. */
 #  define VK_FUNCTIONS(X) \
     X(vkAcquireNextImageKHR) \
-    X(vkAllocateCommandBuffers) X(vkAllocateDescriptorSets) X(vkGetInstanceProcAddr) X( \
-        vkAllocateMemory) X(vkBeginCommandBuffer) X(vkBindBufferMemory) X(vkBindImageMemory) \
-        X(vkCmdBeginRenderPass) X(vkCmdBindDescriptorSets) X(vkCmdBindIndexBuffer) X( \
-            vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdClearAttachments) X(vkCmdClearColorImage) \
-            X(vkCmdCopyBufferToImage) X(vkCmdCopyImage) X(vkCmdCopyImageToBuffer) X(vkCmdDraw) X( \
-                vkCmdDrawIndexed) X(vkCmdEndRenderPass) X(vkCmdPipelineBarrier) \
-                X(vkCmdSetScissor) X(vkCmdSetViewport) X(vkCreateBuffer) X(vkCreateCommandPool) X( \
-                    vkCreateDescriptorPool) X(vkCreateDescriptorSetLayout) X(vkCreateDevice) \
-                    X(vkCreateFence) X(vkCreateFramebuffer) X(vkCreateGraphicsPipelines) X( \
-                        vkCreateImage) X(vkCreateImageView) X(vkCreateInstance) X(vkCreatePipelineLayout) \
-                        X(vkCreateRenderPass) X(vkCreateSampler) X(vkCreateSemaphore) X( \
-                            vkCreateShaderModule) X(vkCreateSwapchainKHR) X(vkCreateWin32SurfaceKHR) \
-                            X(vkDestroyBuffer) X(vkDestroyCommandPool) X(vkDestroyDescriptorPool) X( \
-                                vkDestroyDescriptorSetLayout) X(vkDestroyDevice) X(vkDestroyFence) \
-                                X(vkDestroyFramebuffer) X(vkDestroyImage) X(vkDestroyImageView) X( \
-                                    vkDestroyInstance) X(vkDestroyPipeline) X(vkDestroyPipelineLayout) \
-                                    X(vkDestroyRenderPass) X(vkDestroySampler) X(vkDestroySemaphore) X( \
+    X(vkAllocateCommandBuffers) \
+    X(vkAllocateDescriptorSets) \
+    X(vkGetInstanceProcAddr) X(vkAllocateMemory) X(vkBeginCommandBuffer) X(vkBindBufferMemory) X( \
+        vkBindImageMemory) X(vkCmdBeginRenderPass) X(vkCmdBindDescriptorSets) X(vkCmdBindIndexBuffer) \
+        X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdClearAttachments) X( \
+            vkCmdClearColorImage) X(vkCmdCopyBufferToImage) X(vkCmdCopyImage) X(vkCmdCopyImageToBuffer) \
+            X(vkCmdDraw) X(vkCmdDrawIndexed) X(vkCmdEndRenderPass) X(vkCmdPipelineBarrier) X( \
+                vkCmdSetScissor) X(vkCmdSetViewport) X(vkCreateBuffer) X(vkCreateCommandPool) \
+                X(vkCreateDescriptorPool) X(vkCreateDescriptorSetLayout) X(vkCreateDevice) X( \
+                    vkCreateFence) X(vkCreateFramebuffer) X(vkCreateGraphicsPipelines) \
+                    X(vkCreateImage) X(vkCreateImageView) X(vkCreateInstance) X( \
+                        vkCreatePipelineLayout) X(vkCreateRenderPass) X(vkCreateSampler) \
+                        X(vkCreateSemaphore) X(vkCreateShaderModule) X(vkCreateSwapchainKHR) X( \
+                            vkCreateWin32SurfaceKHR) X(vkDestroyBuffer) X(vkDestroyCommandPool) \
+                            X(vkDestroyDescriptorPool) X(vkDestroyDescriptorSetLayout) X( \
+                                vkDestroyDevice) X(vkDestroyFence) X(vkDestroyFramebuffer) \
+                                X(vkDestroyImage) X(vkDestroyImageView) X(vkDestroyInstance) X( \
+                                    vkDestroyPipeline) X(vkDestroyPipelineLayout) X(vkDestroyRenderPass) \
+                                    X(vkDestroySampler) X(vkDestroySemaphore) X( \
                                         vkDestroyShaderModule) X(vkDestroySurfaceKHR) \
                                         X(vkDestroySwapchainKHR) X(vkDeviceWaitIdle) X( \
                                             vkEndCommandBuffer) X(vkEnumerateInstanceLayerProperties) \
@@ -162,6 +164,7 @@ struct BuiGpuTex {
   VkImageLayout layout;
   VkFormat format;
   int w, h, texel;
+  int borrowed, linear;
   struct BuiGpuTex *next;
 };
 
@@ -226,7 +229,9 @@ typedef struct VkGpu {
   VkPipelineLayout layout;
   VkPipeline pipeline[3];
   VkSampler sampler[2];
-  Frame frame[FRAMES];
+  Frame *frame;
+  uint32_t frame_count;
+  int borrowed, initialized;
   int cur, open, lost;
   BuiGpuTex *active, *target, *uint_zero;
 } VkGpu;
@@ -272,10 +277,12 @@ static void texture_destroy(VkGpu *d, BuiGpuTex *t)
   if (!t) {
     return;
   }
-  vkDestroyFramebuffer(d->device, t->framebuffer, NULL);
-  vkDestroyImageView(d->device, t->view, NULL);
-  vkDestroyImage(d->device, t->image, NULL);
-  vkFreeMemory(d->device, t->memory, NULL);
+  if (!t->borrowed) {
+    vkDestroyFramebuffer(d->device, t->framebuffer, NULL);
+    vkDestroyImageView(d->device, t->view, NULL);
+    vkDestroyImage(d->device, t->image, NULL);
+    vkFreeMemory(d->device, t->memory, NULL);
+  }
   free(t);
 }
 
@@ -319,6 +326,9 @@ static int commands(VkGpu *d)
   if (d->open) {
     return 1;
   }
+  if (d->borrowed) {
+    return 0; /* only begin_host may select/reuse a host frame */
+  }
   Frame *f = &d->frame[d->cur];
   if (failed(
           d, vkWaitForFences(d->device, 1, &f->fence, VK_TRUE, UINT64_MAX), "Vulkan frame fence"))
@@ -350,6 +360,9 @@ static int commands(VkGpu *d)
 
 static int submit(VkGpu *d, VkSemaphore wait, VkSemaphore signal, int block)
 {
+  if (d->borrowed) {
+    return 0; /* submission and its synchronization belong to the host */
+  }
   if (d->lost) {
     return 0;
   }
@@ -378,7 +391,7 @@ static int submit(VkGpu *d, VkSemaphore wait, VkSemaphore signal, int block)
     return 0;
   }
   d->open = 0;
-  d->cur = (d->cur + 1) % FRAMES;
+  d->cur = (d->cur + 1) % d->frame_count;
   return !block || !failed(d,
                            vkWaitForFences(d->device, 1, &f->fence, VK_TRUE, UINT64_MAX),
                            "Vulkan submit wait");
@@ -483,6 +496,9 @@ static void image_barrier(VkGpu *d, VkImage image, VkImageLayout before, VkImage
 
 static void texture_layout(VkGpu *d, BuiGpuTex *t, VkImageLayout layout)
 {
+  if (t->borrowed) {
+    return; /* sampled read-only; the host supplies the declared layout and barriers */
+  }
   if (t->layout != layout) {
     image_barrier(d, t->image, t->layout, layout);
     t->layout = layout;
@@ -676,7 +692,7 @@ fail:
 static void vulkan_tex_free(BuiGpu *g, BuiGpuTex *t)
 {
   VkGpu *d = DEV(g);
-  if (commands(d)) {
+  if ((d->borrowed && d->frame) || commands(d)) {
     /* This context's fence follows all earlier uses, including earlier frames on the queue. */
     t->next = d->frame[d->cur].dead;
     d->frame[d->cur].dead = t;
@@ -854,7 +870,7 @@ static int bind_descriptors(BuiGpu *g,
   VkDescriptorImageInfo images[TEXTURES + 1] = {0};
   for (int i = 0; i < TEXTURES; i++) {
     BuiGpuTex *t = textures[i] ? textures[i] : (i == 3 ? d->uint_zero : g->white);
-    if (t == target) {
+    if (t == target || t->view == target->view) {
       return 0; /* Sampling the attachment being written is not a supported effect. */
     }
     texture_layout(d, t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -987,7 +1003,7 @@ static BuiGpuProg *vulkan_fx_build(BuiGpu *g, const BuiEffectView *view, char *l
 static void vulkan_fx_free(BuiGpu *g, BuiGpuProg *p)
 {
   VkGpu *d = DEV(g);
-  if (commands(d)) {
+  if ((d->borrowed && d->frame) || commands(d)) {
     p->next = d->frame[d->cur].dead_programs;
     d->frame[d->cur].dead_programs = p;
   }
@@ -1108,7 +1124,16 @@ static void vulkan_draw(BuiGpu *g)
     if (b->kind == BUI_BATCH_MESH) {
       textures[4] = bui_gpu_dtex_tex(g, b->tex);
     }
-    if (!bind_descriptors(g, &cb, NULL, 0, textures, b->nearest, d->target) ||
+    Upload mesh_cb = cb;
+    if (b->kind == BUI_BATCH_MESH && textures[4]->linear) {
+      float encoded[4] = {constants[0], constants[1], 1, 0};
+      if (!upload(d, sizeof(encoded), d->uniform_align, &mesh_cb)) {
+        d->lost = 1;
+        return;
+      }
+      memcpy(mesh_cb.cpu, encoded, sizeof(encoded));
+    }
+    if (!bind_descriptors(g, &mesh_cb, NULL, 0, textures, b->nearest, d->target) ||
         !scissor(d, b->kind == BUI_BATCH_MESH ? b->clip : NULL, d->target->w, d->target->h))
     {
       continue;
@@ -1330,6 +1355,9 @@ fail:
 static int vulkan_present(
     BuiGpu *g, int whole, const RECT *copy, int n_copy, const RECT *dirty, int n_dirty)
 {
+  if (g->borrowed) {
+    return BUI_PRESENT_LOST;
+  }
   (void)whole;
   (void)copy;
   (void)n_copy;
@@ -1412,6 +1440,9 @@ static void vulkan_submit(BuiGpu *g)
 
 static int vulkan_read(BuiGpu *g, uint32_t *dst, int w, int h)
 {
+  if (g->borrowed) {
+    return 0;
+  }
   VkGpu *d = DEV(g);
   Upload u;
   if (!dst || w <= 0 || h <= 0 || !d->target || w > d->target->w || h > d->target->h ||
@@ -1525,12 +1556,273 @@ static int physical_device(BuiGpu *g)
   return 1;
 }
 
-static int vulkan_init(BuiGpu *g)
+static int loader_ready(void)
 {
   static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
   InitOnceExecuteOnce(&once, vulkan_load, NULL, NULL);
   if (!vulkan_available) {
     return bui_gpu_fail("Vulkan 1.1 loader is not available", 0);
+  }
+  return 1;
+}
+
+static int device_objects(BuiGpu *g)
+{
+  VkGpu *d = DEV(g);
+  d->frame = (Frame *)calloc(d->frame_count, sizeof(*d->frame));
+  if (!d->frame) {
+    return 0;
+  }
+  VkDescriptorSetLayoutBinding bindings[TEXTURES + 3] = {0};
+  for (uint32_t i = 0; i < TEXTURES + 3; i++) {
+    bindings[i].binding = i;
+    bindings[i].descriptorCount = 1;
+    bindings[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[i].descriptorType = i < 2             ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER :
+                                 i == TEXTURES + 2 ? VK_DESCRIPTOR_TYPE_SAMPLER :
+                                                     VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+  }
+  VkDescriptorSetLayoutCreateInfo descriptors = {
+      VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+  descriptors.bindingCount = TEXTURES + 3;
+  descriptors.pBindings = bindings;
+  if (failed(d,
+             vkCreateDescriptorSetLayout(d->device, &descriptors, NULL, &d->descriptors),
+             "Vulkan descriptor layout"))
+  {
+    return 0;
+  }
+  VkPipelineLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+  layout.setLayoutCount = 1;
+  layout.pSetLayouts = &d->descriptors;
+  if (failed(d,
+             vkCreatePipelineLayout(d->device, &layout, NULL, &d->layout),
+             "Vulkan pipeline layout"))
+  {
+    return 0;
+  }
+  for (int i = 0; i < FORMATS; i++) {
+    VkAttachmentDescription attachment = {0};
+    attachment.format = target_formats[i];
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.initialLayout = attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    VkAttachmentReference reference = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass = {0};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &reference;
+    VkSubpassDependency dependencies[2] = {0};
+    dependencies[0].srcSubpass = dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+    dependencies[0].srcStageMask = dependencies[1].dstStageMask =
+        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    dependencies[0].dstStageMask = dependencies[1].srcStageMask =
+        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependencies[0].srcAccessMask = dependencies[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT |
+                                                                    VK_ACCESS_MEMORY_WRITE_BIT;
+    dependencies[0].dstAccessMask = dependencies[1].srcAccessMask =
+        VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo pass = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    pass.attachmentCount = 1;
+    pass.pAttachments = &attachment;
+    pass.subpassCount = 1;
+    pass.pSubpasses = &subpass;
+    pass.dependencyCount = 2;
+    pass.pDependencies = dependencies;
+    if (failed(d, vkCreateRenderPass(d->device, &pass, NULL, &d->pass[i]), "Vulkan render pass")) {
+      return 0;
+    }
+  }
+  const struct {
+    const uint32_t *vs, *ps;
+    size_t vs_n, ps_n;
+  } programs[] = {
+      {bui_vk_vs_quad, bui_vk_ps_quad, sizeof(bui_vk_vs_quad), sizeof(bui_vk_ps_quad)},
+      {bui_vk_vs_tri, bui_vk_ps_tri, sizeof(bui_vk_vs_tri), sizeof(bui_vk_ps_tri)},
+      {bui_vk_vs_mesh, bui_vk_ps_mesh, sizeof(bui_vk_vs_mesh), sizeof(bui_vk_ps_mesh)}};
+  for (int i = 0; i < 3; i++) {
+    VkShaderModule vs = shader(d, programs[i].vs, programs[i].vs_n);
+    VkShaderModule ps = shader(d, programs[i].ps, programs[i].ps_n);
+    d->pipeline[i] = vs && ps ? pipeline(d, i, 0, vs, ps) : VK_NULL_HANDLE;
+    vkDestroyShaderModule(d->device, vs, NULL);
+    vkDestroyShaderModule(d->device, ps, NULL);
+    if (!d->pipeline[i]) {
+      return 0;
+    }
+  }
+  for (int i = 0; i < 2; i++) {
+    VkSamplerCreateInfo sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    sampler.magFilter = sampler.minFilter = i ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
+        VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler.maxLod = VK_LOD_CLAMP_NONE;
+    if (failed(d, vkCreateSampler(d->device, &sampler, NULL, &d->sampler[i]), "Vulkan sampler")) {
+      return 0;
+    }
+  }
+  for (uint32_t i = 0; i < d->frame_count; i++) {
+    Frame *f = &d->frame[i];
+    if (d->borrowed) {
+      continue;
+    }
+    VkCommandPoolCreateInfo pool = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    pool.queueFamilyIndex = d->family;
+    pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    if (failed(d, vkCreateCommandPool(d->device, &pool, NULL, &f->pool), "Vulkan command pool")) {
+      return 0;
+    }
+    VkCommandBufferAllocateInfo command = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    command.commandPool = f->pool;
+    command.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    command.commandBufferCount = 1;
+    VkFenceCreateInfo fence = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    if (failed(d,
+               vkAllocateCommandBuffers(d->device, &command, &f->command),
+               "Vulkan command buffer") ||
+        failed(d, vkCreateFence(d->device, &fence, NULL, &f->fence), "Vulkan fence") ||
+        failed(d,
+               vkCreateSemaphore(d->device, &semaphore, NULL, &f->acquired),
+               "Vulkan acquire semaphore"))
+    {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+int bui_gpu_vulkan_init_host(BuiGpu *g, const BuiVulkanContext *context)
+{
+  if (!context || !context->instance || !context->physical_device || !context->device ||
+      !context->frame_count || context->frame_count > 64 || !loader_ready())
+  {
+    return 0;
+  }
+  VkPhysicalDeviceProperties props;
+  vkGetPhysicalDeviceProperties(context->physical_device, &props);
+  if (props.apiVersion < VK_API_VERSION_1_1 ||
+      props.limits.maxPerStageDescriptorSampledImages < TEXTURES)
+  {
+    return 0;
+  }
+  uint32_t count = 0;
+  vkGetPhysicalDeviceQueueFamilyProperties(context->physical_device, &count, NULL);
+  if (context->queue_family >= count) {
+    return 0;
+  }
+  VkQueueFamilyProperties *families = (VkQueueFamilyProperties *)malloc(sizeof(*families) * count);
+  if (!families) {
+    return 0;
+  }
+  vkGetPhysicalDeviceQueueFamilyProperties(context->physical_device, &count, families);
+  const int graphics = (families[context->queue_family].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
+  free(families);
+  if (!graphics) {
+    return 0;
+  }
+  VkGpu *d = (VkGpu *)calloc(1, sizeof(*d));
+  if (!d) {
+    return 0;
+  }
+  g->dev = d;
+  d->borrowed = 1;
+  d->instance = context->instance;
+  d->physical = context->physical_device;
+  d->device = context->device;
+  d->family = context->queue_family;
+  d->frame_count = context->frame_count;
+  d->uniform_align = (size_t)props.limits.minUniformBufferOffsetAlignment;
+  if (d->uniform_align < 16) {
+    d->uniform_align = 16;
+  }
+  d->max_texture = props.limits.maxImageDimension2D;
+  g->max_tex = (int)d->max_texture;
+  vkGetPhysicalDeviceMemoryProperties(d->physical, &d->memory);
+  return device_objects(g);
+}
+
+int bui_gpu_vulkan_begin_host(BuiGpu *g, VkCommandBuffer command, uint32_t slot)
+{
+  VkGpu *d = DEV(g);
+  if (!d || !d->borrowed || d->lost || d->open || !command || slot >= d->frame_count) {
+    return 0;
+  }
+  d->cur = (int)slot;
+  Frame *f = &d->frame[slot];
+  frame_collect(d, f); /* the host has waited for this slot */
+  for (Chunk *c = f->chunks; c; c = c->next) {
+    c->used = 0;
+  }
+  for (Descriptors *p = f->descriptors; p; p = p->next) {
+    if (failed(d, vkResetDescriptorPool(d->device, p->pool, 0), "Vulkan host descriptors")) {
+      return 0;
+    }
+    p->used = 0;
+  }
+  f->current_descriptors = f->descriptors;
+  f->command = command;
+  d->open = 1;
+  if (!d->initialized) {
+    const uint32_t zero[2] = {0, 0};
+    d->uint_zero = vulkan_tex_create(
+        g, BUI_FMT_RG32UI, 1, 1, zero, sizeof(zero), BUI_TEX_IMMUTABLE);
+    if (!d->uint_zero || !bui_gpu_init_resources(g)) {
+      d->lost = 1;
+      return 0;
+    }
+    d->initialized = 1;
+  }
+  return 1;
+}
+
+int bui_gpu_vulkan_end_host(BuiGpu *g, BuiVulkanImage *image)
+{
+  VkGpu *d = DEV(g);
+  if (!d || !d->borrowed || d->lost || !d->open || !d->target || !image) {
+    return 0;
+  }
+  end_pass(d);
+  texture_layout(d, d->target, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  image->image = d->target->image;
+  image->view = d->target->view;
+  image->sampler = d->sampler[0];
+  image->layout = d->target->layout;
+  image->width = (uint32_t)d->target->w;
+  image->height = (uint32_t)d->target->h;
+  g->n_dmg = g->dmg_full = 0;
+  d->open = 0;
+  return 1;
+}
+
+int bui_gpu_vulkan_is_output(const BuiGpu *g, VkImageView view)
+{
+  const VkGpu *d = (const VkGpu *)g->dev;
+  return d && d->target && d->target->view == view;
+}
+
+BuiGpuTex *bui_gpu_vulkan_import(BuiGpu *g, const BuiTexView *view)
+{
+  if (!g->borrowed || view->external_owner != g || !view->external_view) {
+    return NULL;
+  }
+  BuiGpuTex *t = (BuiGpuTex *)calloc(1, sizeof(*t));
+  if (t) {
+    t->borrowed = 1;
+    t->view = (VkImageView)(uintptr_t)view->external_view;
+    t->layout = (VkImageLayout)view->external_layout;
+    t->w = view->w;
+    t->h = view->h;
+    t->linear = view->external_linear;
+  }
+  return t;
+}
+
+static int vulkan_init(BuiGpu *g)
+{
+  if (!loader_ready()) {
+    return 0;
   }
   VkGpu *d = (VkGpu *)calloc(1, sizeof(*d));
   if (!d) {
@@ -1623,119 +1915,9 @@ static int vulkan_init(BuiGpu *g)
     return 0;
   }
   vkGetDeviceQueue(d->device, d->family, 0, &d->queue);
-  VkDescriptorSetLayoutBinding bindings[TEXTURES + 3] = {0};
-  for (uint32_t i = 0; i < TEXTURES + 3; i++) {
-    bindings[i].binding = i;
-    bindings[i].descriptorCount = 1;
-    bindings[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    bindings[i].descriptorType = i < 2             ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER :
-                                 i == TEXTURES + 2 ? VK_DESCRIPTOR_TYPE_SAMPLER :
-                                                     VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-  }
-  VkDescriptorSetLayoutCreateInfo descriptors = {
-      VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  descriptors.bindingCount = TEXTURES + 3;
-  descriptors.pBindings = bindings;
-  if (failed(d,
-             vkCreateDescriptorSetLayout(d->device, &descriptors, NULL, &d->descriptors),
-             "Vulkan descriptor layout"))
-  {
+  d->frame_count = FRAMES;
+  if (!device_objects(g)) {
     return 0;
-  }
-  VkPipelineLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-  layout.setLayoutCount = 1;
-  layout.pSetLayouts = &d->descriptors;
-  if (failed(d,
-             vkCreatePipelineLayout(d->device, &layout, NULL, &d->layout),
-             "Vulkan pipeline layout"))
-  {
-    return 0;
-  }
-  for (int i = 0; i < FORMATS; i++) {
-    VkAttachmentDescription attachment = {0};
-    attachment.format = target_formats[i];
-    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    attachment.initialLayout = attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    VkAttachmentReference reference = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-    VkSubpassDescription subpass = {0};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &reference;
-    VkSubpassDependency dependencies[2] = {0};
-    dependencies[0].srcSubpass = dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-    dependencies[0].srcStageMask = dependencies[1].dstStageMask =
-        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
-    dependencies[0].dstStageMask = dependencies[1].srcStageMask =
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependencies[0].srcAccessMask = dependencies[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT |
-                                                                    VK_ACCESS_MEMORY_WRITE_BIT;
-    dependencies[0].dstAccessMask = dependencies[1].srcAccessMask =
-        VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    VkRenderPassCreateInfo pass = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-    pass.attachmentCount = 1;
-    pass.pAttachments = &attachment;
-    pass.subpassCount = 1;
-    pass.pSubpasses = &subpass;
-    pass.dependencyCount = 2;
-    pass.pDependencies = dependencies;
-    if (failed(d, vkCreateRenderPass(d->device, &pass, NULL, &d->pass[i]), "Vulkan render pass")) {
-      return 0;
-    }
-  }
-  const struct {
-    const uint32_t *vs, *ps;
-    size_t vs_n, ps_n;
-  } programs[] = {
-      {bui_vk_vs_quad, bui_vk_ps_quad, sizeof(bui_vk_vs_quad), sizeof(bui_vk_ps_quad)},
-      {bui_vk_vs_tri, bui_vk_ps_tri, sizeof(bui_vk_vs_tri), sizeof(bui_vk_ps_tri)},
-      {bui_vk_vs_mesh, bui_vk_ps_mesh, sizeof(bui_vk_vs_mesh), sizeof(bui_vk_ps_mesh)}};
-  for (int i = 0; i < 3; i++) {
-    VkShaderModule vs = shader(d, programs[i].vs, programs[i].vs_n);
-    VkShaderModule ps = shader(d, programs[i].ps, programs[i].ps_n);
-    d->pipeline[i] = vs && ps ? pipeline(d, i, 0, vs, ps) : VK_NULL_HANDLE;
-    vkDestroyShaderModule(d->device, vs, NULL);
-    vkDestroyShaderModule(d->device, ps, NULL);
-    if (!d->pipeline[i]) {
-      return 0;
-    }
-  }
-  for (int i = 0; i < 2; i++) {
-    VkSamplerCreateInfo sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    sampler.magFilter = sampler.minFilter = i ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-    sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
-        VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sampler.maxLod = VK_LOD_CLAMP_NONE;
-    if (failed(d, vkCreateSampler(d->device, &sampler, NULL, &d->sampler[i]), "Vulkan sampler")) {
-      return 0;
-    }
-  }
-  for (int i = 0; i < FRAMES; i++) {
-    Frame *f = &d->frame[i];
-    VkCommandPoolCreateInfo pool = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-    pool.queueFamilyIndex = d->family;
-    pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-    if (failed(d, vkCreateCommandPool(d->device, &pool, NULL, &f->pool), "Vulkan command pool")) {
-      return 0;
-    }
-    VkCommandBufferAllocateInfo command = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-    command.commandPool = f->pool;
-    command.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    command.commandBufferCount = 1;
-    VkFenceCreateInfo fence = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-    VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-    if (failed(d,
-               vkAllocateCommandBuffers(d->device, &command, &f->command),
-               "Vulkan command buffer") ||
-        failed(d, vkCreateFence(d->device, &fence, NULL, &f->fence), "Vulkan fence") ||
-        failed(d,
-               vkCreateSemaphore(d->device, &semaphore, NULL, &f->acquired),
-               "Vulkan acquire semaphore"))
-    {
-      return 0;
-    }
   }
   const uint32_t zero[2] = {0, 0};
   d->uint_zero = vulkan_tex_create(g, BUI_FMT_RG32UI, 1, 1, zero, sizeof(zero), BUI_TEX_IMMUTABLE);
@@ -1749,12 +1931,14 @@ static void vulkan_exit(BuiGpu *g)
     return;
   }
   if (d->device) {
-    submit(d, VK_NULL_HANDLE, VK_NULL_HANDLE, 0);
-    vkDeviceWaitIdle(d->device);
+    if (!d->borrowed) {
+      submit(d, VK_NULL_HANDLE, VK_NULL_HANDLE, 0);
+      vkDeviceWaitIdle(d->device);
+    }
     swap_destroy(d);
     texture_destroy(d, d->target);
     texture_destroy(d, d->uint_zero);
-    for (int i = 0; i < FRAMES; i++) {
+    for (uint32_t i = 0; d->frame && i < d->frame_count; i++) {
       Frame *f = &d->frame[i];
       frame_collect(d, f);
       while (f->chunks) {
@@ -1788,9 +1972,11 @@ static void vulkan_exit(BuiGpu *g)
     }
     vkDestroyPipelineLayout(d->device, d->layout, NULL);
     vkDestroyDescriptorSetLayout(d->device, d->descriptors, NULL);
-    vkDestroyDevice(d->device, NULL);
+    if (!d->borrowed) {
+      vkDestroyDevice(d->device, NULL);
+    }
   }
-  if (d->instance) {
+  if (d->instance && !d->borrowed) {
     if (d->surface) {
       vkDestroySurfaceKHR(d->instance, d->surface, NULL);
     }
@@ -1805,6 +1991,7 @@ static void vulkan_exit(BuiGpu *g)
               d->validation_errors);
     }
   }
+  free(d->frame);
   free(d);
 }
 

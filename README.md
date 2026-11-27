@@ -2245,7 +2245,8 @@ ship. The tables below have the details.
   optional GPU renderer is Direct3D 11 on Windows (Direct3D 12 opt-in) and
   OpenGL 3.3 on Linux. There is none on macOS (no Metal): macOS always draws on
   the CPU. Windows source builds can enable experimental Vulkan 1.1 with
-  `-DBUI_GPU_VULKAN=ON`; Linux Vulkan, Metal and WebGPU are not implemented.
+  `-DBUI_GPU_VULKAN=ON`, including [borrowed Vulkan devices and scene views](docs/vulkan-host.md).
+  Linux Vulkan, Metal and WebGPU are not implemented.
 - **Platforms.** Windows and Linux (X11; Wayland is experimental) are the
   supported ones. macOS works too: checked by CI and tried by hand on three
   Macs (two Apple Silicon, one Intel), though JavaScript windows are headless there. The npm

@@ -195,6 +195,7 @@ struct BuiGpu {
   HWND hwnd;
   /* alpha: frames keep premultiplied alpha (the target starts transparent) */
   int alpha;
+  int borrowed; /* host supplies command buffers and owns the device */
   volatile LONG state; /* 0 pending, 1 ready, -1 failed */
   HANDLE thread;
 
@@ -260,6 +261,18 @@ struct BuiGpu {
 int bui_gpu_debug(void);
 /* Reports (BUI_GPU_DEBUG) that `what` failed with `hr`; returns 0. */
 int bui_gpu_fail(const char *what, long hr);
+
+#ifdef BUI_GPU_VULKAN
+#  include "GPU_vulkan.h"
+BuiGpu *bui_gpu_create_vulkan(const BuiVulkanContext *context, int alpha);
+int bui_gpu_init_resources(BuiGpu *g);
+int bui_gpu_flush_frame(BuiGpu *g);
+int bui_gpu_vulkan_init_host(BuiGpu *g, const BuiVulkanContext *context);
+int bui_gpu_vulkan_begin_host(BuiGpu *g, VkCommandBuffer command, uint32_t slot);
+int bui_gpu_vulkan_end_host(BuiGpu *g, BuiVulkanImage *image);
+int bui_gpu_vulkan_is_output(const BuiGpu *g, VkImageView view);
+BuiGpuTex *bui_gpu_vulkan_import(BuiGpu *g, const BuiTexView *view);
+#endif
 
 /* The device texture of registry texture `id` once recorded (NULL: not live here). */
 const BuiGpuDevTex *bui_gpu_dtex(const BuiGpu *g, int id);

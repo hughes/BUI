@@ -108,7 +108,9 @@ without it, widgets still render and effects return a compiler error.
 
 Native transparent windows need a surface with premultiplied-alpha support;
 otherwise they use the CPU. Offscreen alpha rendering is supported. Linux
-Vulkan and importing a host's Vulkan device or images are not implemented.
+Vulkan is not implemented. C/C++ hosts can borrow their Vulkan device and sampled
+image views through `GPU_vulkan.h`, recording the native kit into their own
+command buffer without CPU image copies. See [the hosting guide](https://github.com/ppmpreetham/BUI/blob/main/docs/vulkan-host.md).
 
 ## Which GPU draws (hybrid laptops)
 
