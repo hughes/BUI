@@ -55,6 +55,34 @@ run with `BUI_GPU=1`) to draw them on the GPU: Direct3D 11 on Windows, OpenGL
 11.6 ms vs 22.0 ms per frame for 3000 animated cells, where gpui-fast needs
 31.9 ms (Windows, Direct3D 11; measured before the latest features landed).
 
+**Experimental Vulkan on Windows:** build with `--features vulkan` and the Vulkan SDK
+(`VULKAN_SDK`, `glslc` and shaderc headers), then select
+`Application::new().gpu(true).gpu_api(GpuApi::Vulkan)` or `BUI_GPU_API=vulkan`.
+The feature is off by default; ordinary builds need no SDK. On other targets the feature keeps
+the existing platform renderer, so `--all-features` remains portable. `Window::gpu_api()` and
+`GpuTarget::gpu_api()` report the actual device after fallback; `None` means software or startup.
+
+From `bindings/rust`, run `cargo run -p blenderui --features vulkan --example vulkan` for a native
+window that verifies Vulkan became active. Explicit hardware tests require a Windows display
+and driver and fail on unavailable devices or fallback:
+
+```sh
+cargo test -p blenderui --features vulkan --test vulkan -- --ignored --test-threads=1
+cargo test -p blenderui-sys --no-default-features --features vulkan --test vulkan_host -- --ignored --test-threads=1
+```
+
+Hosts with an existing Vulkan device can use `blenderui::sys::vulkan`, whose raw calls mirror
+`GPU_vulkan.h` using typed `ash::vk` handles. The caller retains submission, fences and handle
+ownership; frames must execute once in recording order on one graphics queue. See
+[the hosting contract](https://github.com/ppmpreetham/BUI/blob/main/docs/vulkan-host.md) for imported
+view requirements, output color encoding and abandoned recording recovery. The `ash` dependency
+is enabled only by the Windows `vulkan` feature. Run
+`cargo test -p blenderui-sys --no-default-features --features vulkan --lib` for the CPU-only
+test comparing these Rust layouts with the public C structs built by the same SDK/compiler.
+The ignored `vulkan_host` test also creates a real `ash` device, records and reads a BUI frame
+through the borrowed-device ABI, and checks that releasing BUI leaves the host device alive.
+`BUI_GPU_DEBUG=2` requires validation layers; its messenger fails that test on warnings or errors.
+
 **Text** works the same on every platform: the default portable engine embeds
 Inter (Blender's UI font), renders it with FreeType like Blender does, and
 draws it with Slug on the GPU. The opt-in `gdi-text` feature uses Windows' GDI

@@ -2,7 +2,11 @@
 // `bui build`'s feature detection and runtime choice (features.js, features.json).
 const test = require('node:test')
 const assert = require('node:assert')
-const { detect, pickRuntime } = require('../features.js')
+const { table, detect, pickRuntime, runtimePath } = require('../features.js')
+const { runtimeFile } = require('../platform.js')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 
 const names = (js) => [...detect(js).keys()].filter((n) => n !== 'freetype').sort()
 
@@ -41,4 +45,33 @@ test('explicit features are checked against the table', () => {
   assert.throws(() => pickRuntime(new Set(['jpeg2000'])), /unknown feature "jpeg2000"/)
   assert.strictEqual(pickRuntime(new Set(['png', 'video'])).name, 'media')
   assert.strictEqual(pickRuntime(new Set(['avif', 'heic'])).name, 'media')
+})
+
+test('Vulkan is explicit and source-only; the default full runtime stays unchanged', () => {
+  const t = table()
+  const full = t.runtimes.find((r) => r.name === 'full')
+  const vk = pickRuntime(new Set(['vulkan']))
+  assert.strictEqual(vk.name, 'vulkan')
+  assert.strictEqual(vk.source_only, true)
+  assert.deepStrictEqual([...vk.features].sort(), [...full.features, 'vulkan'].sort())
+  assert.strictEqual(full.features.includes('vulkan'), false)
+  assert.strictEqual(pickRuntime(new Set(['gpu'])).name, 'full')
+  assert.strictEqual(detect('BUI_GPU_API="vulkan"; app.gpuApi()').has('vulkan'), false)
+})
+
+test('a source-only runtime never falls back to a default or packaged runtime', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bui-runtime-choice-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const localDir = path.join(dir, 'local')
+  const packageDir = path.join(dir, 'package')
+  fs.mkdirSync(localDir)
+  fs.mkdirSync(packageDir)
+  fs.writeFileSync(path.join(localDir, runtimeFile('full')), 'ordinary full runtime')
+  fs.writeFileSync(path.join(packageDir, runtimeFile('vulkan')), 'not a local source build')
+  const options = { localDir, packageDir, workspaceDir: path.join(dir, 'target') }
+  assert.strictEqual(runtimePath('base', options), path.join(localDir, runtimeFile('full')))
+  assert.throws(() => runtimePath('vulkan', options), /source-only.*not built locally/)
+  const vk = path.join(localDir, runtimeFile('vulkan'))
+  fs.writeFileSync(vk, 'explicitly built source runtime')
+  assert.strictEqual(runtimePath('vulkan', options), vk)
 })

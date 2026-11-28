@@ -134,6 +134,22 @@ await nextTick()
 `window.screenshot()` returns the pixels; `@blender-ui/native`'s window has the
 rest (`click`, `getBoundingClientRect` ...).
 
+## Experimental Vulkan on Windows
+
+Vue uses the same native kit as `@blender-ui/native`. Vulkan is off by default
+and is absent from the prebuilt addon. Build the checkout's native addon
+with `node scripts/build.js --vulkan` in `bindings/node`, use packages from
+that checkout, then run with `BUI_GPU=1 BUI_GPU_API=vulkan` and pass `gpu: true`
+to `render`. Building needs Rust, CMake, a C++ compiler and the Vulkan SDK.
+The [native binding guide](../node/README.md#experimental-vulkan-on-windows)
+has the complete build, addon-path and QuickJS packaging steps.
+
+The returned `window` has async `gpuApi()`: it reports the actual native
+backend, including `'vulkan'`; `null` means software, startup or a closed
+window. Keep the usual Vue import loader. `headless: true` and automation
+screenshots do not prove GPU rendering. Other platforms keep their existing
+renderers.
+
 ## License
 
 GPL-3.0-or-later, as BUI. Vue is MIT.

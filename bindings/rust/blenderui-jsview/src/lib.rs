@@ -867,6 +867,19 @@ pub fn screenshot(cx: &mut App, window: u32) -> Option<(u32, u32, Vec<u8>)> {
     Some((w as u32, h as u32, rgba))
 }
 
+/// The native window's actual GPU backend; None for software, startup or a closed window.
+pub fn gpu_api(cx: &mut App, window: u32) -> Option<&'static str> {
+    let handle = cx.global::<UiState>().windows.get(&window).cloned()?;
+    handle.update(cx, |_, w, _| {
+        w.gpu_api().map(|api| match api {
+            blenderui::GpuApi::D3d11 => "d3d11",
+            blenderui::GpuApi::D3d12 => "d3d12",
+            blenderui::GpuApi::OpenGl => "opengl",
+            blenderui::GpuApi::Vulkan => "vulkan",
+        })
+    })?
+}
+
 /// Bounds of node `node` of window `window`, after rendering it.
 pub fn bounds(cx: &mut App, window: u32, node: u32) -> Option<Rect> {
     let h = cx.global::<UiState>().windows.get(&window).cloned()?;

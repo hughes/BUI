@@ -7,6 +7,20 @@ namespace Bui;
 /// <summary>The kit library: its version and global look.</summary>
 public static unsafe class Kit
 {
+    /// <summary>API selection for new devices. BUI_GPU_API overrides this setting; it does not enable a GPU.</summary>
+    public static GpuApi SelectedGpuApi
+    {
+        get => (GpuApi)BUI_gpu_api();
+        set
+        {
+            if (!System.Enum.IsDefined(value))
+            {
+                throw new System.ArgumentOutOfRangeException(nameof(value));
+            }
+            BUI_gpu_set_api((int)value);
+        }
+    }
+
     /// <summary>The version of the loaded library ("MAJOR.MINOR.PATCH").</summary>
     public static string Version => Utf8Z.Read(BK_version_string());
 

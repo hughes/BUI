@@ -6,7 +6,7 @@ section: JavaScript & React
 order: 10
 languages: ["javascript"]
 badges: ["Node.js", "Bun"]
-sources: ["docs/javascript.md", "bindings/node/README.md", "bindings/node/index.js", "bindings/node/dom.js", "bindings/node/host.js", "bindings/node/globals.js", "bindings/node/index.d.ts", "bindings/node/examples/counter.js", "bindings/node/package.json"]
+sources: ["docs/javascript.md", "bindings/node/README.md", "bindings/node/index.js", "bindings/node/dom.js", "bindings/node/host.js", "bindings/node/globals.js", "bindings/node/index.d.ts", "bindings/node/examples/counter.js", "bindings/node/package.json", "bindings/node/scripts/build.js", "bindings/node/features.js", "bindings/rust/blenderui-node/Cargo.toml", "bindings/rust/blenderui-node/src/lib.rs", "bindings/rust/blenderui-jsview/src/lib.rs"]
 ---
 
 If you've ever written `document.createElement`, you already know this API. **`@blender-ui/native` gives you the DOM's shape, Tailwind classes and signals, and draws the result in a native window** with BUI's engine. There's no browser underneath and no webview: just your script, Node.js or Bun, and a small native addon.
@@ -63,7 +63,44 @@ win.on('close', () => console.log('bye'))
 
 `app.window(options)` takes `title`, `width`, `height`, `resizable`, `gpu` (to choose per window), `transparent` (per-pixel alpha), `alwaysOnTop` (Windows, macOS and X11), `frame: false` (no frame) and `layerShell` (`{ layer, anchor, exclusiveZone, keyboard }`, a Wayland layer-shell surface; `layer` is `'background'`, `'bottom'`, `'top'` or `'overlay'`, `anchor` a list of `'top'`, `'bottom'`, `'left'` and `'right'`, `keyboard` `'none'`, `'exclusive'` or `'on-demand'`). A Wayland toplevel cannot stay on top: use `layerShell`. `app.quit()` closes every window and ends the UI thread, so Node can exit.
 
-A window gives you `body`, `createElement(tag)`, `createTextNode(text)`, `requestAnimationFrame(cb)`, `screenshot()`, `click(x, y)`, `close()` and `on(event, fn)` for `close`, `focus` and `blur` (the window got or lost the keyboard focus).
+A window gives you `body`, `createElement(tag)`, `createTextNode(text)`, `requestAnimationFrame(cb)`, `screenshot()`, `gpuApi()`, `click(x, y)`, `close()` and `on(event, fn)` for `close`, `focus` and `blur` (the window got or lost the keyboard focus).
+
+`await win.gpuApi()` reports the native window's actual backend: `'d3d11'`,
+`'d3d12'`, `'opengl'`, `'vulkan'`, or `null` for software, startup or a closed
+window. The device starts asynchronously, so check after startup when a specific
+backend is required. `headless: true` uses software. `screenshot()` draws an
+automation frame and does not certify the native GPU's pixels.
+
+### Vulkan source builds
+
+Vulkan 1.1 is experimental and Windows-only. The prebuilt addon does not include
+it. In a BUI checkout, run `npm ci` in `bindings`, then build from `bindings/node`:
+
+```sh
+node scripts/build.js --vulkan
+```
+
+You need Rust, CMake, a C++ compiler and the Vulkan SDK (`VULKAN_SDK`, `glslc`
+and shaderc headers). The command builds the addon and a separate source-only
+QuickJS runtime. `--vulkan --only addon` builds just the addon; normal builds and
+release packaging keep Vulkan off.
+
+Run the checkout's counter from that directory:
+
+```sh title="PowerShell"
+$env:BUI_GPU = "1"
+$env:BUI_GPU_API = "vulkan"
+node examples/counter.js
+```
+
+Use the JavaScript packages from the same checkout for an external app.
+`BUI_NODE_ADDON` may point to the built `.node` file, but it changes only the
+native library path, not the JavaScript package. React, Svelte and Vue use this
+same addon and return the same window API. See
+[standalone packaging](../standalone-executables/#source-only-vulkan-runtime)
+for the separate QuickJS runtime. Ordinary widgets need no runtime shader
+compiler; effects additionally use `shaderc_shared.dll` beside the executable.
+Linux and macOS keep their existing renderers.
 
 ## Elements and attributes
 

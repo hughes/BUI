@@ -27,9 +27,13 @@ if(MSVC)
   # MSVC exports only what it is told to. The export list is the set of
   # functions the binding imports (src/Bui/Interop/Native.g.cs, generated
   # from BUI_kit.h): the linker takes each one from the static libraries.
-  set(imports ${CMAKE_CURRENT_SOURCE_DIR}/src/Bui/Interop/Native.g.cs)
+  file(GLOB imports CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Bui/Interop/Native*.cs)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${imports})
-  file(READ ${imports} src)
+  set(src "")
+  foreach(import IN LISTS imports)
+    file(READ ${import} declarations)
+    string(APPEND src "${declarations}\n")
+  endforeach()
   string(REGEX MATCHALL "public static extern [^(;]+ [A-Za-z_][A-Za-z0-9_]*\\(" decls "${src}")
   set(def "EXPORTS\n")
   foreach(d IN LISTS decls)

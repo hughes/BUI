@@ -371,6 +371,18 @@ static int l_gpu_default(lua_State *L) {
   return 1;
 }
 
+static int l_set_gpu_api(lua_State *L) {
+  lua_Integer api = luaL_checkinteger(L, 1);
+  luaL_argcheck(L, api >= BUI_GPU_API_DEFAULT && api <= BUI_GPU_API_VULKAN, 1, "unknown GPU API");
+  BUI_gpu_set_api((int)api);
+  return 0;
+}
+
+static int l_gpu_api(lua_State *L) {
+  lua_pushinteger(L, BUI_gpu_api());
+  return 1;
+}
+
 /* bui.effect_create(name, source, [n_inputs], [n_floats]): a GPU pixel shader for canvas
  * effect items (canvas_set {type = bui.ITEM_EFFECT, effect = id, ...}). The source is one
  * GLSL-like `vec4 effect(vec2 p)`. The id, or 0 for bad arguments; nothing compiles until
@@ -753,6 +765,8 @@ static const struct luaL_Reg bui_module[] = {
   {"theme_color",l_theme_color},
   {"set_gpu_default", l_set_gpu_default},
   {"gpu_default", l_gpu_default},
+  {"set_gpu_api", l_set_gpu_api},
+  {"gpu_api", l_gpu_api},
   {"effect_create", l_effect_create},
   {"effect_free", l_effect_free},
   {"effect_error", l_effect_error},
@@ -851,6 +865,12 @@ BUI_LUA_ENTRY int luaopen_bui(lua_State *L) {
   lua_newtable(L);
   luaL_setfuncs(L, bui_module, 0);
   luabui_register_anim(L);
+
+  const char *gpu_names[] = {"GPU_API_DEFAULT", "GPU_API_D3D11", "GPU_API_D3D12", "GPU_API_OPENGL", "GPU_API_VULKAN"};
+  for (int api = BUI_GPU_API_DEFAULT; api <= BUI_GPU_API_VULKAN; api++) {
+    lua_pushinteger(L, api);
+    lua_setfield(L, -2, gpu_names[api]);
+  }
 
   /* Version constants */
   lua_pushstring(L, BUI_KIT_VERSION_STRING); lua_setfield(L, -2, "KIT_VERSION");

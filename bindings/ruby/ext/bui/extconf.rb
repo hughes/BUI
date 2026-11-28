@@ -56,6 +56,7 @@ args = [
   "-DRUBY_EXT_OUT=#{out}",
   "-DBUI_RUBY_SANITIZE=#{ENV.fetch('BUI_SANITIZE', '')}"
 ]
+args << "-DBUI_GPU_VULKAN=#{ENV.fetch('BUI_GPU_VULKAN', 'OFF')}"
 compilers.each do |lang, (launcher, compiler)|
   args << "-DCMAKE_#{lang}_COMPILER=#{compiler}" unless compiler.empty?
   args << "-DCMAKE_#{lang}_COMPILER_LAUNCHER=#{launcher}" if launcher

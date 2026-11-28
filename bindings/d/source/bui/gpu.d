@@ -43,6 +43,7 @@ enum BUI_GPU_API_DEFAULT = 0;
 enum BUI_GPU_API_D3D11 = 1;
 enum BUI_GPU_API_D3D12 = 2;
 enum BUI_GPU_API_OPENGL = 3;
+enum BUI_GPU_API_VULKAN = 4;
 
 /* Application shaders (BUI_effect_*) and their render targets. */
 enum BUI_EFFECT_MAX_INPUTS = 8;

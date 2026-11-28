@@ -24,14 +24,17 @@ build="$package/.bui/build"
 lib="$package/.bui/lib"
 mkdir -p "$build" "$lib"
 
-if [ ! -f "$build/CMakeCache.txt" ]; then
+vulkan="${BUI_GPU_VULKAN:-OFF}"
+if [ ! -f "$build/CMakeCache.txt" ] || [ "$(cat "$build/bui-vulkan-option.txt" 2>/dev/null || true)" != "$vulkan" ]; then
   cmake -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Release \
     -DBUI_BUILD_TESTS=OFF \
     -DBUI_BUILD_EXAMPLES=OFF \
     -DBUI_BUILD_PYTHON_BINDINGS=OFF \
     -DBUI_BUILD_LUA_BINDINGS=OFF \
     -DBUI_BUILD_QT_BACKEND=OFF \
-    -DBUI_BUILD_IMGUI=OFF
+    -DBUI_BUILD_IMGUI=OFF \
+    -DBUI_GPU_VULKAN="$vulkan"
+  printf '%s\n' "$vulkan" > "$build/bui-vulkan-option.txt"
 fi
 
 cmake --build "$build" --config Release --target bui_kit bui_api

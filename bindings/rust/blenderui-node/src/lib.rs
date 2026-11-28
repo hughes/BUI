@@ -538,6 +538,17 @@ impl NativeApp {
         Ok(promise)
     }
 
+    /// The native window's actual GPU backend, or null for software, startup or a closed window.
+    #[napi(ts_return_type = "Promise<string | null>")]
+    pub fn gpu_api(&self, env: Env, window: u32) -> Result<JsObject> {
+        let (deferred, promise) = env.create_deferred()?;
+        self.link.send(move |cx| {
+            let api = view::gpu_api(cx, window).map(str::to_owned);
+            deferred.resolve(move |_| Ok(api));
+        });
+        Ok(promise)
+    }
+
     /// Bounds of node `node` (logical pixels), or null.
     #[napi(ts_return_type = "Promise<Rect | null>")]
     pub fn bounds(&self, env: Env, window: u32, node: u32) -> Result<JsObject> {

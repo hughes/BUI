@@ -139,6 +139,7 @@
     setSlug (on) { host.setSlug(!!on) }
     quit () { host.quit() }
     screenshot (window) { return request((id) => host.screenshot(window, id)) }
+    gpuApi (window) { return request((id) => host.gpuApi(window, id)) }
     bounds (window, node) { return request((id) => host.bounds(window, node, id)) }
     simulateClick (window, x, y) { host.simulateClick(window, x, y) }
   }

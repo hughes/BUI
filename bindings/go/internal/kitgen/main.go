@@ -156,6 +156,11 @@ func configureArgs(root, dir string) ([]string, error) {
 		"-DBUI_BUILD_QT_BACKEND=OFF",
 		"-DBUI_BUILD_IMGUI=OFF",
 	)
+	vulkan := os.Getenv("BUI_GPU_VULKAN")
+	if vulkan == "" {
+		vulkan = "OFF"
+	}
+	args = append(args, "-DBUI_GPU_VULKAN="+vulkan)
 	gen := os.Getenv("BUI_CMAKE_GENERATOR")
 	if gen == "" {
 		if _, err := exec.LookPath("ninja"); err == nil {

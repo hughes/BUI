@@ -34,7 +34,7 @@ FILES = ["CMakeLists.txt", "features.json", "features.cmake", "LICENSE", "bindin
 SKIP_DIRS = {"core/tests", "gpu/tests", "bindings/imgui/gen"}
 SKIP_NAMES = shutil.ignore_patterns("__pycache__", "*.pyc", "*.py", "build*", "*.o", "*.obj")
 # header names in CMake files that are no paths: <bui_ftoption.h> includes, find_path
-NOT_FILES = {"bui_ftoption.h", "bui_ftmodule.h", "X11/Xlib.h"}
+NOT_FILES = {"bui_ftoption.h", "bui_ftmodule.h", "X11/Xlib.h", "shaderc/shaderc.h"}
 # in a destination this script made (empty; the crate carries it, the gem's file list skips dotfiles):
 # only such a folder, or an empty one, is emptied for a new copy
 MARK = ".vendored"

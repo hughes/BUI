@@ -27,3 +27,4 @@ rquickjs = { version = "0.14", features = ["classes", "properties", "array-buffe
 
 [features]
 default = ["blenderui/default"]
+vulkan = ["blenderui/vulkan", "blenderui-jsview/vulkan"]

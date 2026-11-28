@@ -50,6 +50,7 @@ enum Command {
     Slug(bool),
     Quit,
     Screenshot(u32, u32),
+    GpuApi(u32, u32),
     Bounds(u32, u32, u32),
     Click(u32, f64, f64),
 }
@@ -57,6 +58,7 @@ enum Command {
 /// A finished request (screenshot, bounds) for its promise.
 enum Answer {
     Screenshot(u32, u32, Vec<u8>),
+    GpuApi(Option<&'static str>),
     Bounds(Option<view::Rect>),
     Error(String),
 }
@@ -318,6 +320,7 @@ fn apply(cx: &mut App, c: Command) {
             push(&ANSWERS, (id, a));
         }
         Command::Bounds(w, node, id) => push(&ANSWERS, (id, Answer::Bounds(view::bounds(cx, w, node)))),
+        Command::GpuApi(w, id) => push(&ANSWERS, (id, Answer::GpuApi(view::gpu_api(cx, w)))),
         Command::Click(w, x, y) => view::simulate_click(cx, w, x, y),
     }
 }
@@ -368,6 +371,8 @@ fn answer_value<'js>(ctx: &Ctx<'js>, a: Answer) -> rquickjs::Result<(bool, Value
             (true, o.into_value())
         }
         Answer::Bounds(None) => (true, Value::new_null(ctx.clone())),
+        Answer::GpuApi(Some(api)) => (true, rquickjs::String::from_str(ctx.clone(), api)?.into_value()),
+        Answer::GpuApi(None) => (true, Value::new_null(ctx.clone())),
         Answer::Error(m) => (false, rquickjs::String::from_str(ctx.clone(), &m)?.into_value()),
     })
 }
@@ -565,6 +570,7 @@ fn host_object<'js>(ctx: &Ctx<'js>, argv: Vec<String>) -> rquickjs::Result<Objec
     f!("setSlug", |on: bool| command(Command::Slug(on)));
     f!("quit", || command(Command::Quit));
     f!("screenshot", |w: u32, id: u32| command(Command::Screenshot(w, id)));
+    f!("gpuApi", |w: u32, id: u32| command(Command::GpuApi(w, id)));
     f!("bounds", |w: u32, node: u32, id: u32| command(Command::Bounds(w, node, id)));
     f!("simulateClick", |w: u32, x: f64, y: f64| command(Command::Click(w, x, y)));
     Ok(h)

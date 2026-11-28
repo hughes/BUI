@@ -282,6 +282,26 @@ static int l_ctx_needs_render(lua_State *L) {
   return 1;
 }
 
+/* Render once to allocate the context's headless raster, then attach a selected GPU. */
+static int l_ctx_gpu_attach(lua_State *L) {
+  luabui_Context *cud = CHECK_CTX(L, 1);
+  if (!cud->raster) return luaL_error(L, "render the context once before attaching a GPU");
+  lua_pushboolean(L, BUI_raster_gpu_attach(cud->raster, NULL, 1));
+  return 1;
+}
+
+static int l_ctx_gpu_api(lua_State *L) {
+  luabui_Context *cud = CHECK_CTX(L, 1);
+  lua_pushinteger(L, cud->raster ? BUI_raster_gpu_api(cud->raster) : BUI_GPU_API_DEFAULT);
+  return 1;
+}
+
+static int l_ctx_gpu_release(lua_State *L) {
+  luabui_Context *cud = CHECK_CTX(L, 1);
+  if (cud->raster) BUI_raster_gpu_release(cud->raster);
+  return 0;
+}
+
 /* Input forwarding */
 
 static int l_ctx_press(lua_State *L) {
@@ -767,6 +787,9 @@ static const luaL_Reg ctx_methods[] = {
   {"set_header",    l_ctx_set_header},
   {"root",          l_ctx_root},
   {"render",        l_ctx_render},
+  {"gpu_attach",    l_ctx_gpu_attach},
+  {"gpu_api",       l_ctx_gpu_api},
+  {"gpu_release",   l_ctx_gpu_release},
   {"needs_render",  l_ctx_needs_render},
   {"press",         l_ctx_press},
   {"release",       l_ctx_release},

@@ -32,6 +32,34 @@ ruby -Ilib examples/counter.rb
 rake gem                  # blenderui-<version>.gem, with the kit's C sources in it
 ```
 
+### Windows Vulkan source build
+
+Use RubyInstaller with its compatible MSYS2/UCRT C and C++ toolchain, install the
+Vulkan SDK and set `VULKAN_SDK`. From `bindings/ruby`:
+
+```powershell
+$env:BUI_GPU_VULKAN = "ON"
+rake compile
+$env:BUI_GPU_API = "vulkan"
+$env:BUI_TEST_GPU_API = "4"
+ruby -Ilib -Itest test/test_gpu.rb
+```
+
+`BUI_GPU_VULKAN` is forwarded by `extconf.rb` to the native CMake source build;
+it does not add Vulkan to an already compiled gem. The smoke requires actual
+backend `4`, renders widgets and reads them back. Omit `BUI_TEST_GPU_API` for its
+CPU path.
+
+`BUI.gpu_api = BUI::GPU_API_VULKAN` selects new devices; `BUI.gpu_api` reports
+the effective selection, with `BUI_GPU_API` taking precedence. Attach a headless
+`BUI::Raster` with `gpu_attach` and require `raster.gpu_api == BUI::GPU_API_VULKAN`
+to detect fallback. `gpu_release` returns it to CPU rendering. Windows retain
+their existing `use_gpu` method; selecting an API alone does not enable one.
+
+Vulkan is experimental on Windows. Normal widgets, text and images use built-in
+shaders; custom GPU effects additionally need `shaderc_shared.dll` to be
+available to the Windows DLL loader.
+
 `BUI_SANITIZE=address rake compile` builds with AddressSanitizer (Linux, macOS).
 Ruby itself is not instrumented, so preload the runtime when running:
 

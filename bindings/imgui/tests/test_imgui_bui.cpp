@@ -427,6 +427,9 @@ int main()
     {
         BuiRaster* gpu = BUI_raster_create(W, H);
         const int have_gpu = BUI_raster_gpu_attach(gpu, nullptr, 1);
+        if (BUI_gpu_api() == BUI_GPU_API_VULKAN)
+            CHECK(have_gpu && BUI_raster_gpu_api(gpu) == BUI_GPU_API_VULKAN,
+                  "requested Vulkan backend is active; CPU fallback is a failure");
         std::this_thread::sleep_for(std::chrono::milliseconds(700)); // let the hover wakes pass
         Render(4);
         BK_render(g_ctx, g_r, W, H, 1);

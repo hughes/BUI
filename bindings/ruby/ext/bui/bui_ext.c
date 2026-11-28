@@ -492,6 +492,23 @@ static VALUE m_kit_version(VALUE self)
   return bui_str(BK_version_string());
 }
 
+static VALUE m_gpu_api(VALUE self)
+{
+  bui_kit_thread();
+  return INT2NUM(BUI_gpu_api());
+}
+
+static VALUE m_set_gpu_api(VALUE self, VALUE value)
+{
+  bui_kit_thread();
+  const int api = bui_int(value);
+  if (api < BUI_GPU_API_DEFAULT || api > BUI_GPU_API_VULKAN) {
+    rb_raise(rb_eArgError, "unknown GPU API");
+  }
+  BUI_gpu_set_api(api);
+  return value;
+}
+
 static VALUE m_scale(VALUE self)
 {
   bui_kit_thread();
@@ -834,6 +851,13 @@ RUBY_FUNC_EXPORTED void Init_bui_ext(void)
   rb_define_const(bui_mBUI, "KIT_VERSION", bui_str(BK_version_string()));
   rb_define_module_function(bui_mBUI, "kit_version", m_kit_version, 0);
   rb_define_module_function(bui_mBUI, "scale", m_scale, 0);
+  rb_define_module_function(bui_mBUI, "gpu_api", m_gpu_api, 0);
+  rb_define_module_function(bui_mBUI, "gpu_api=", m_set_gpu_api, 1);
+  rb_define_const(bui_mBUI, "GPU_API_DEFAULT", INT2NUM(BUI_GPU_API_DEFAULT));
+  rb_define_const(bui_mBUI, "GPU_API_D3D11", INT2NUM(BUI_GPU_API_D3D11));
+  rb_define_const(bui_mBUI, "GPU_API_D3D12", INT2NUM(BUI_GPU_API_D3D12));
+  rb_define_const(bui_mBUI, "GPU_API_OPENGL", INT2NUM(BUI_GPU_API_OPENGL));
+  rb_define_const(bui_mBUI, "GPU_API_VULKAN", INT2NUM(BUI_GPU_API_VULKAN));
   rb_define_module_function(bui_mBUI, "scale=", m_set_scale, 1);
   rb_define_module_function(bui_mBUI, "unit", m_unit, 0);
   rb_define_module_function(bui_mBUI, "font=", m_set_font, 1);

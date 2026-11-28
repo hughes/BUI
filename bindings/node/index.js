@@ -185,6 +185,12 @@ class Window {
     return this.app.native.screenshot(this.id)
   }
 
+  /** The native window's actual GPU backend, or null for software, startup or a closed window. */
+  async gpuApi () {
+    this.flush()
+    return this.app.native.gpuApi(this.id)
+  }
+
   /** Click at (x, y) logical pixels (tests). */
   click (x, y) {
     this.flush()

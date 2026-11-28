@@ -32,11 +32,11 @@ const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const features = require('./features.js')
-const platform = require('./platform.js')
+const { runtimePath } = features
+const { EXE } = require('./platform.js')
 const windows = require('./windows.js')
 
 const MAGIC = Buffer.from('BUIAPP01')
-const { TAG, EXE } = platform
 
 function fail (msg) {
   console.error(`bui: ${msg}`)
@@ -70,22 +70,6 @@ function parse (argv) {
   }
   if (o.gpu !== null && !windows.GPU_APIS.includes(o.gpu)) fail(`--gpu takes ${windows.GPU_APIS.join(' or ')}, not "${o.gpu}"`)
   return o
-}
-
-/** The QuickJS runtime `name` (features.json runtimes; "full" is bui-runtime
- *  itself): `npm run build` here, this platform's package, or the workspace build's full one. */
-function runtimePath (name = 'full') {
-  const file = name === 'full' ? `bui-runtime.${TAG}${EXE}` : `bui-runtime-${name}.${TAG}${EXE}`
-  for (const dir of [__dirname, platform.packageDir()]) {
-    if (dir && fs.existsSync(path.join(dir, file))) return path.join(dir, file)
-  }
-  for (const profile of ['dist', 'release']) { // npm run build, or a plain cargo build
-    const built = path.join(__dirname, '../rust/target', profile, `bui-runtime${EXE}`)
-    if (name === 'full' && fs.existsSync(built)) return built
-  }
-  if (name !== 'full') return runtimePath('full') // a smaller one wasn't built: the full one works
-  fail(`no bui-runtime for ${TAG}: install ${platform.packageName()} (an optional dependency), ` +
-    'or run `npm run build` in bindings/node to build it')
 }
 
 /** The runtime an app needs: explicit features, else detected ones. */
@@ -243,12 +227,17 @@ function packageExe (o) {
 }
 
 function run (o) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bui-run-'))
-  const file = path.join(dir, `${path.basename(o.entry).replace(/\.[^.]+$/, '')}.js`)
-  fs.writeFileSync(file, bundle(o.entry, o.dev))
-  const r = spawnSync(runtimePath(), [file, ...o.rest], { stdio: 'inherit' })
-  fs.rmSync(dir, { recursive: true, force: true })
-  process.exit(r.status ?? 1)
+  const status = withTemp((dir) => {
+    const file = path.join(dir, `${path.basename(o.entry).replace(/\.[^.]+$/, '')}.js`)
+    const js = bundle(o.entry, o.dev)
+    fs.writeFileSync(file, js)
+    // Keep the existing full runtime for ordinary `run`; an explicit feature list
+    // can select a separately built source-only runtime such as Vulkan.
+    const explicit = o.features ?? features.configured(o.entry)
+    const runtime = explicit ? chooseRuntime(o, js) : 'full'
+    return spawnSync(runtimePath(runtime), [file, ...o.rest], { stdio: 'inherit' }).status ?? 1
+  })
+  process.exit(status)
 }
 
 const o = parse(process.argv.slice(2))
@@ -259,7 +248,9 @@ if (!['build', 'run', 'bundle', 'package'].includes(o.cmd) || !o.entry) {
   process.exit(o.cmd ? 1 : 0)
 }
 if (!fs.existsSync(o.entry)) fail(`no such file: ${o.entry}`)
-if (o.cmd === 'bundle') fs.writeFileSync(outPath(o, 'main.js'), bundle(o.entry, o.dev))
-else if (o.cmd === 'build') build(o)
-else if (o.cmd === 'package') packageExe(o)
-else run(o)
+try {
+  if (o.cmd === 'bundle') fs.writeFileSync(outPath(o, 'main.js'), bundle(o.entry, o.dev))
+  else if (o.cmd === 'build') build(o)
+  else if (o.cmd === 'package') packageExe(o)
+  else run(o)
+} catch (e) { fail(e.message) }

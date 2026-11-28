@@ -24,7 +24,7 @@ Options are cached in the build folder. To change one later, configure again wit
 | --- | --- | --- |
 | `BUI_BUILD_TESTS` | `ON` | Builds the C test programs and registers every suite with `ctest`, including the native-window smoke test (skipped without a display). |
 | `BUI_BUILD_EXAMPLES` | `OFF` | Builds the C examples: `bui_kit_hello` (`examples/kit_hello.c`, a slider and a button in a native window) and `bui_svg_demo`; with Vulkan enabled, also `bui_vulkan_host`. |
-| `BUI_GPU_VULKAN` | `OFF` | Builds the experimental Windows Vulkan 1.1 renderer when `BUI_GPU` is on. Requires the Vulkan SDK, `glslc` and shaderc headers. Vulkan tests also need `shaderc_shared.dll`. See [GPU backends](../../concepts/gpu-backends/#experimental-vulkan-windows) for runtime selection and limits. This source-build option has no Cargo feature yet. |
+| `BUI_GPU_VULKAN` | `OFF` | Builds the experimental Windows Vulkan 1.1 renderer; requires `BUI_GPU`. Needs the Vulkan SDK, `glslc` and shaderc headers. Vulkan effect tests also need `shaderc_shared.dll`. The Windows Cargo feature is `vulkan`; default builds remain off. See [GPU backends](../../concepts/gpu-backends/#experimental-vulkan-windows) for runtime selection and limits. |
 | `BUI_BUILD_PYTHON_BINDINGS` | `ON` | Builds the `buipy` CPython extension, and the Dear ImGui extension when ImGui is built too. Skipped, with a message, if CMake can't find Python's development files. |
 | `BUI_BUILD_LUA_BINDINGS` | `OFF` | Builds the Lua 5.4 host: the `bui-lua` executable and the `bui.so` / `bui.dll` module, with its `bui_lua_*` tests. Without a system Lua 5.4, CMake downloads Lua at configure time. |
 | `BUI_BUILD_IMGUI` | `ON` when a C++ compiler and `bindings/imgui` are present | Builds Dear ImGui on BUI (`bui::imgui`), its C API (`bui_cimgui`), the ImGui demo and its test. |
@@ -59,6 +59,7 @@ Every sizeable optional part of the C kit is one row of `features.json`, the sin
 | `BUI_IMAGE_HEIC` | `heic` | `ON` | HEIC through the OS decoder (WIC, ImageIO, libheif), loaded at run time: nothing vendored. |
 | `BUI_VIDEO` | `video` | `ON` | [Video](/docs/concepts/video) through the OS: Media Foundation, AVFoundation or GStreamer, loaded at run time. |
 | `BUI_GPU` | `gpu` | `ON` | The Direct3D 11 / 12 and OpenGL renderers. Off: every window draws with the software raster. |
+| `BUI_GPU_VULKAN` | `vulkan` | `OFF` | Experimental Windows Vulkan 1.1, requiring `gpu`. Cargo builds enable this backend only on Windows; other targets keep their existing renderer. |
 | `BUI_TEXT_FREETYPE` | `freetype` | `ON` | Text through FreeType like Blender (else stb_truetype). |
 | `BUI_FILEBROWSER` | `filebrowser` | `ON` | Blender's File Browser: the `filebrowser` node and `BK_file_dialog`. |
 | `BUI_SHELL` | `shell` | `ON` | The [desktop shell](/docs/concepts/desktop-shell): tray icons, notifications, taskbar progress, recent files (shell32 / libdbus-1 loaded at run time). |

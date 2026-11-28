@@ -2,6 +2,9 @@
 import type { MotionProps, MotionValue } from './motion'
 export type { MotionProps } from './motion'
 
+/** The graphics API actually drawing a native window. */
+export type GpuApi = 'd3d11' | 'd3d12' | 'opengl' | 'vulkan'
+
 export interface AppOptions {
   /** Draw on the GPU: Direct3D 11 on Windows, OpenGL 3.3 on Linux. */
   gpu?: boolean
@@ -393,6 +396,8 @@ export class Window {
     updateCallbackDone: Promise<void>, ready: Promise<void>, finished: Promise<void>, skipTransition (): void
   }
   screenshot (): Promise<{ width: number, height: number, data: Buffer }>
+  /** Actual native GPU backend; null for software, startup or a closed window. */
+  gpuApi (): Promise<GpuApi | null>
   click (x: number, y: number): void
   /** Move the pointer (tests): hover, drag and mouse events follow. */
   mouseMove (x: number, y: number): void

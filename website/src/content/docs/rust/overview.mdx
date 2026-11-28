@@ -5,7 +5,7 @@ description: The blenderui crate gives Rust HTML, CSS, Tailwind, rsx! markup or 
 section: Rust
 order: 5
 languages: ["rust"]
-sources: ["docs/rust.md", "bindings/rust/blenderui/README.md", "bindings/rust/blenderui/src/lib.rs", "bindings/rust/blenderui/Cargo.toml", "bindings/rust/Cargo.toml", "bindings/rust/blenderui/examples/showcase.rs"]
+sources: ["docs/rust.md", "bindings/rust/blenderui/README.md", "bindings/rust/blenderui/src/lib.rs", "bindings/rust/blenderui/Cargo.toml", "bindings/rust/Cargo.toml", "bindings/rust/blenderui/examples/showcase.rs", "bindings/rust/blenderui/examples/vulkan.rs", "bindings/rust/blenderui/src/window.rs", "bindings/rust/blenderui/src/shader.rs", "bindings/rust/blenderui-sys/src/vulkan.rs", "bindings/rust/blenderui-sys/Cargo.toml"]
 ---
 
 You already know how to build a UI: HTML for structure, CSS for looks, a little state to make it move. **The `blenderui` crate lets you do exactly that in Rust**, and draws the result with Blender's widget code in a native window. No browser, no webview, no JavaScript engine.
@@ -207,6 +207,30 @@ The `gdi-text` feature draws text with Windows' GDI engine and system fonts inst
 - **No `Rc` or `RefCell`.** A frame is a set of flat arenas linked by index, owned by the window and reused every frame. Entities are `Copy` handles into an app-owned slot map. The only shared ownership left is `Arc<Image>` for image pixels.
 - **Reuse across frames.** `render()` builds a fresh element tree each frame, but the work behind it is reused: matched selectors are memoized, computed styles are shared, and the layout tree and widget nodes are reconciled by key, so only changed subtrees are laid out again.
 - **`blenderui-sys`** is the raw FFI over the C kit's header (`kit/include/BUI_kit.h`). Its build script builds the kit with CMake and links it statically.
+
+### Experimental Vulkan on Windows
+
+Enable the `vulkan` Cargo feature in a source build to use Vulkan 1.1 on Windows.
+The feature is off by default; ordinary builds need no Vulkan SDK. The opt-in
+build needs `VULKAN_SDK`, `glslc` and shaderc headers. Try the checkout's native
+example from the repository root:
+
+```sh
+cargo run --manifest-path bindings/rust/Cargo.toml -p blenderui --features vulkan --example vulkan
+```
+
+Select `Application::new().gpu(true).gpu_api(GpuApi::Vulkan)` or set
+`BUI_GPU_API=vulkan`. `Window::gpu_api()` and `GpuTarget::gpu_api()` report the
+actual device after fallback; `None` means software or startup. The feature
+does not add Vulkan on Linux or macOS; those targets keep their existing renderer.
+
+For a host that already owns a Vulkan device, `blenderui::sys::vulkan` mirrors
+the borrowed-device C ABI with typed `ash` 0.38 handles. Its calls are unsafe:
+the host must own synchronization and keep handles alive. This module and its
+optional `ash` dependency are enabled only on Windows with `vulkan`. Frames
+must execute once, in order, on the same graphics queue. See
+[the hosting contract](https://github.com/ppmpreetham/BUI/blob/main/docs/vulkan-host.md)
+for imported views, color encoding and discarded recordings.
 
 ## Limitations at a glance
 

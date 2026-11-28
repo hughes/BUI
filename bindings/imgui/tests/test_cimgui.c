@@ -7,6 +7,7 @@
 
 #include "cimgui.h"
 #include "cimgui_impl_bui.h"
+#include "BUI_kit.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -275,6 +276,24 @@ int main(void)
         if ((px[i] & 0xFFFFFF) == 0x303030)
             lit++;
     CHECK(lit > 1000, "window background drawn in Blender grey");
+
+    if (BUI_gpu_api() == BUI_GPU_API_VULKAN)
+    {
+        BuiRaster* gpu = BUI_raster_create(w, hh);
+        const int attached = BUI_raster_gpu_attach(gpu, NULL, 1);
+        CHECK(attached && BUI_raster_gpu_api(gpu) == BUI_GPU_API_VULKAN,
+              "requested Vulkan backend is active; CPU fallback is a failure");
+        if (attached)
+        {
+            BK_render(cImGui_ImplBUI_AppContext(app), gpu, w, hh, 1);
+            const uint32_t* pixels = BUI_raster_pixels(gpu);
+            int grey = 0;
+            for (int i = 0; pixels && i < w * hh; i++)
+                grey += (pixels[i] & 0xFFFFFF) == 0x303030;
+            CHECK(grey > 1000, "C ImGui draw replay reaches the Vulkan image");
+        }
+        BUI_raster_free(gpu);
+    }
 
     cImGui_ImplBUI_DestroyApp(app);
     ImGuiListClipper_Delete(s.clipper);

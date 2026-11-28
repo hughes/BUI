@@ -5,7 +5,7 @@ description: Put BUI inside a game engine, a Qt app or your own renderer. Render
 section: C & C++
 order: 20
 languages: ["c", "cpp", "python"]
-sources: ["INTEGRATION.md", "kit/include/BUI_kit.h", "gpu/include/GPU_raster.h", "gpu/include/GPU_backend_sink.h", "api/bui_c_api.h", "api/CMakeLists.txt", "backends/qt/BuiWidget.h", "backends/qt/BuiQtSink.h", "backends/qt/CMakeLists.txt", "bindings/python/bui/qt.py", "bindings/python/bui/svg.py", "examples/svg_demo.c", "examples/CMakeLists.txt"]
+sources: ["INTEGRATION.md", "kit/include/BUI_kit.h", "gpu/include/GPU_raster.h", "gpu/include/GPU_backend_sink.h", "api/bui_c_api.h", "api/CMakeLists.txt", "backends/qt/BuiWidget.h", "backends/qt/BuiQtSink.h", "backends/qt/CMakeLists.txt", "bindings/python/bui/qt.py", "bindings/python/bui/svg.py", "examples/svg_demo.c", "examples/CMakeLists.txt", "docs/vulkan-host.md", "gpu/include/GPU_vulkan.h", "examples/vulkan_host.c"]
 ---
 
 Your app already has a window, a render loop and opinions. That's fine. **BUI draws; you present.** The kit never insists on its own window: hand it input, take back pixels or primitives, and Blender's widgets live inside your engine, your Qt app or your test harness.
@@ -14,6 +14,7 @@ There are a few ways in. Pick the one that matches what you already have:
 
 | You have | Use | Section |
 | --- | --- | --- |
+| A Windows Vulkan 1.1 device and graphics queue | Record the kit into your command buffers and import sampled scene views with `GPU_vulkan.h` | [Vulkan hosting guide](https://github.com/ppmpreetham/BUI/blob/main/docs/vulkan-host.md) |
 | Any renderer that can show an image (a game engine, OpenGL, Vulkan, SDL …) | The kit renders into a `BuiRaster`; you upload the pixels | [The kit in your loop](#the-kit-in-your-loop) |
 | A Qt Widgets app in C++ | `BUI::BuiWidget` from the Qt backend | [Qt from C++](#qt-from-c) |
 | A PySide6 or PyQt6 app | `BuiCanvas` | [Python](#python-pyside-pyqt-and-svg) |

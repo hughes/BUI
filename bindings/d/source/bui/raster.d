@@ -158,6 +158,15 @@ final class Raster {
         return BUI_raster_gpu_attach(handle, windowHandle, wait ? 1 : 0) != 0;
     }
 
+    /// Actual device API after fallback; BUI_GPU_API_DEFAULT means CPU rendering.
+    int gpuApi() const {
+        return BUI_raster_gpu_api(handle);
+    }
+
+    void gpuRelease() {
+        BUI_raster_gpu_release(handle);
+    }
+
     bool gpuPoll() {
         return BUI_raster_gpu_poll(handle) != 0;
     }

@@ -6,7 +6,7 @@ section: JavaScript & React
 order: 40
 languages: ["javascript"]
 badges: ["Windows, Linux and macOS prebuilt"]
-sources: ["docs/javascript.md", "bindings/node/cli.js", "bindings/node/README.md", "bindings/react/README.md", "bindings/node/bench/startup.js", "bindings/node/bench/cells.js"]
+sources: ["docs/javascript.md", "bindings/node/cli.js", "bindings/node/README.md", "bindings/react/README.md", "bindings/node/bench/startup.js", "bindings/node/bench/cells.js", "features.json", "bindings/node/scripts/build.js", "bindings/node/features.js", "bindings/node/windows.js", "bindings/node/index.js"]
 ---
 
 Your users shouldn't need Node.js to run your tool. **`bui build app.jsx` makes one executable of about 7 MB** that reaches its first frame in about 70 ms. Send them the file; they double-click it. That's the whole install.
@@ -85,6 +85,36 @@ npx bui package app.exe --gpu d3d12 -o app-dx12.exe
 **Unsigned packages** install on a developer's machine with `Add-AppxPackage -AllowUnsigned app.msix` in PowerShell; their publisher is the one Windows reserves for that. To ship, sign with your certificate (the Store signs packages it distributes itself). Packaging needs the Windows SDK's `makeappx` (and `signtool` to sign).
 
 **`--gpu`** sets which Direct3D the app's GPU renderer starts with. It is stored in the executable, so it works on any BUI app. At run time `BUI_GPU_API=d3d11` or `d3d12` still overrides it, and an app that chooses in code keeps its choice. Changing it on a signed executable breaks the signature, so sign afterwards.
+
+### Source-only Vulkan runtime
+
+The published native packages and default runtimes do not include experimental
+Windows Vulkan. With Rust, CMake, a C++ compiler and the Vulkan SDK installed,
+build the separate runtime from the checkout's `bindings/node`:
+
+```sh
+node scripts/build.js --vulkan --only vulkan
+```
+
+Use that checkout's CLI to select the local runtime explicitly. Bun is still
+needed to bundle the app:
+
+```sh
+node cli.js build path/to/app.js --features vulkan -o app.exe
+node cli.js run --features vulkan path/to/app.js
+```
+
+The `run` command takes its options before the entry path. Run the resulting
+app with `BUI_GPU=1` and `BUI_GPU_API=vulkan`. A missing local Vulkan runtime is
+an error: selection never falls back to `full` or a prebuilt package. Ordinary
+`run` calls keep the existing full runtime unless you specify features.
+
+`--gpu vulkan` remains unsupported. The `--gpu` marker changes an already-built
+executable's default; it cannot add a backend. For Node, Bun or framework apps,
+use the [Vulkan addon source build](../native-api/#vulkan-source-builds) and
+the JavaScript packages from the same checkout. Async `window.gpuApi()` reports
+the actual native backend after startup; an automation screenshot alone does
+not prove Vulkan ran.
 
 ## QuickJS or Bun?
 

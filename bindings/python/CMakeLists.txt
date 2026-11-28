@@ -65,6 +65,14 @@ if(BUI_BUILD_TESTS)
   )
   set_tests_properties(buipy PROPERTIES ENVIRONMENT "PYTHONPATH=${BUIPY_TEST_PYTHONPATH}")
 
+  add_test(NAME buipy_gpu COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gpu.py)
+  set_tests_properties(buipy_gpu PROPERTIES ENVIRONMENT "PYTHONPATH=${BUIPY_TEST_PYTHONPATH}")
+  if(WIN32 AND BUI_GPU AND BUI_GPU_VULKAN)
+    add_test(NAME buipy_gpu_vulkan COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gpu.py 4)
+    set_tests_properties(buipy_gpu_vulkan PROPERTIES ENVIRONMENT "PYTHONPATH=${BUIPY_TEST_PYTHONPATH}")
+    bui_configure_vulkan_test(buipy_gpu_vulkan)
+  endif()
+
   # High-level syntax layers (Qt syntax + tkinter syntax), rendered headless.
   add_test(
     NAME buipy_syntax

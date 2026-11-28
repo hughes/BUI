@@ -242,13 +242,18 @@ pub struct WindowOptions {
     pub window_decorations: WindowDecorations,
 }
 
-/// The GPU renderer's graphics API on Windows (Linux has OpenGL only: there this is ignored).
+/// The GPU renderer's graphics API. Selection is available on Windows; Linux uses OpenGL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GpuApi {
     /// Direct3D 11, the default.
     D3d11,
     /// Direct3D 12. A device that cannot start on it starts on Direct3D 11.
     D3d12,
+    /// OpenGL 3.3, the Linux renderer. Windows cannot select this backend.
+    OpenGl,
+    /// Experimental Windows Vulkan 1.1. Enable the `vulkan` Cargo feature and install the SDK.
+    /// An unavailable Vulkan device falls back to software; inspect [`Window::gpu_api`] to detect it.
+    Vulkan,
 }
 
 impl GpuApi {
@@ -256,6 +261,18 @@ impl GpuApi {
         match self {
             Self::D3d11 => sys::BUI_GPU_API_D3D11,
             Self::D3d12 => sys::BUI_GPU_API_D3D12,
+            Self::OpenGl => sys::BUI_GPU_API_OPENGL,
+            Self::Vulkan => sys::BUI_GPU_API_VULKAN,
+        }
+    }
+
+    pub(crate) const fn from_raw(api: c_int) -> Option<Self> {
+        match api {
+            sys::BUI_GPU_API_D3D11 => Some(Self::D3d11),
+            sys::BUI_GPU_API_D3D12 => Some(Self::D3d12),
+            sys::BUI_GPU_API_OPENGL => Some(Self::OpenGl),
+            sys::BUI_GPU_API_VULKAN => Some(Self::Vulkan),
+            _ => None,
         }
     }
 }
@@ -313,9 +330,10 @@ impl Application {
         self
     }
 
-    /// The graphics API the GPU renderer uses on Windows: [`GpuApi::D3d11`] (the default) or
-    /// [`GpuApi::D3d12`], which falls back to Direct3D 11 where it cannot start. The
-    /// `BUI_GPU_API` environment variable (`d3d11`/`d3d12`) overrides this; without either, a
+    /// The graphics API the GPU renderer uses on Windows: [`GpuApi::D3d11`] (the default),
+    /// [`GpuApi::D3d12`] (falls back to Direct3D 11), or [`GpuApi::Vulkan`] (the `vulkan`
+    /// feature; an unavailable device falls back to software). The
+    /// `BUI_GPU_API` environment variable (`d3d11`/`d3d12`/`vulkan`) overrides this; without either, a
     /// default baked into the executable (`bui` CLI) applies, then Direct3D 11.
     pub fn gpu_api(mut self, api: GpuApi) -> Application {
         self.gpu_api = Some(api);
@@ -1763,6 +1781,19 @@ impl Window {
     pub fn is_gpu(&self) -> bool {
         // SAFETY: `native` is a live kit window owned by this Window.
         self.native.map(|n| unsafe { sys::BK_window_gpu(n) } != 0).unwrap_or(false)
+    }
+
+    /// The device actually rendering this window, after any fallback. `None` means software
+    /// rendering, including the initial frames while an asynchronous device is still starting.
+    #[must_use]
+    pub fn gpu_api(&self) -> Option<GpuApi> {
+        // SAFETY: native and headless rasters belong to this live UI-thread window.
+        let raster = self.native.map_or(self.raster, |native| unsafe { sys::BK_window_raster(native) });
+        if raster.is_null() {
+            None
+        } else {
+            GpuApi::from_raw(unsafe { sys::BUI_raster_gpu_api(raster) })
+        }
     }
 
     pub fn set_window_title(&mut self, title: &str) {

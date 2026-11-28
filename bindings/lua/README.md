@@ -12,6 +12,34 @@ cmake --build build --target bui-lua
 
 The binary is `build/bindings/lua/bui-lua`.
 
+### Windows Vulkan source build
+
+Vulkan is experimental and opt-in. With the Vulkan SDK installed and `VULKAN_SDK`
+set, run from the repository root:
+
+```powershell
+cmake -S . -B build-vulkan -DBUI_GPU=ON -DBUI_GPU_VULKAN=ON -DBUI_BUILD_LUA_BINDINGS=ON
+cmake --build build-vulkan --config Release --target bui-lua
+$env:BUI_GPU_API = "vulkan"
+ctest --test-dir build-vulkan -C Release -R '^bui_lua_gpu_vulkan$' --output-on-failure
+```
+
+The test requires actual Vulkan attachment and a widget render/readback; fallback
+fails. `bui_lua_gpu` is the corresponding CPU test. For a direct run, pass
+`bindings/lua/tests/test_gpu.lua 4` to the built `bui-lua` executable.
+
+`bui.set_gpu_api(bui.GPU_API_VULKAN)` selects new devices; `bui.gpu_api()` reports
+the effective choice, with `BUI_GPU_API` taking precedence. Native windows still
+enable acceleration with `win:set_gpu(true)` or `bui.set_gpu_default(true)`.
+For headless rendering, call `ctx:render(w, h, 1)` once to allocate its raster,
+then `ctx:gpu_attach()` and require `ctx:gpu_api() == bui.GPU_API_VULKAN` before
+rendering again. `ctx:gpu_release()` returns it to CPU rendering. A successful
+attachment alone does not prove the selected backend survived fallback.
+
+An environment selector cannot add Vulkan to an existing binary. Normal widgets,
+text and images use build-time shaders; custom GPU effects additionally require
+`shaderc_shared.dll` to be available to the Windows DLL loader.
+
 ## Install with LuaRocks
 
 ```sh

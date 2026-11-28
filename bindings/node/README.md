@@ -142,6 +142,56 @@ nothing.
 - **It's limited:** no Node modules (`fs` and the like) and no JIT. Keep
   frequent updates on signals, or use `--bun`.
 
+## Experimental Vulkan on Windows
+
+The published addon and default runtimes do not include Vulkan. In a source
+checkout, install the JavaScript workspace dependencies with `npm ci` in
+`bindings`, then build from `bindings/node`:
+
+```sh
+node scripts/build.js --vulkan
+```
+
+This needs Rust, CMake, a C++ compiler and the Vulkan SDK (`VULKAN_SDK`,
+`glslc` and shaderc headers). It builds the local addon and a separate
+`bui-runtime-vulkan.win32-x64.exe`. Use `--vulkan --only addon` or
+`--vulkan --only vulkan` to build just one; `--debug` selects the debug profile.
+Ordinary `npm run build` and release packaging keep Vulkan off.
+
+From the same directory, run the counter with the source-built addon:
+
+```powershell
+$env:BUI_GPU = "1"
+$env:BUI_GPU_API = "vulkan"
+node examples/counter.js
+```
+
+React, Svelte and Vue use this same addon. For an external app, use the
+JavaScript packages from this checkout too; `BUI_NODE_ADDON` can point to the
+built `.node` file, but it does not update the JavaScript package itself.
+`await win.gpuApi()` reports the native window's actual backend:
+`'d3d11'`, `'d3d12'`, `'opengl'`, `'vulkan'`, or `null` for software,
+startup or a closed window. Check after GPU startup when Vulkan is required.
+`headless: true` uses software; `screenshot()` is an automation render and
+does not certify the native GPU's pixels.
+
+With Bun installed for bundling, the checkout's CLI can package or run the
+separately built Vulkan runtime:
+
+```sh
+node cli.js build path/to/app.js --features vulkan -o app.exe
+node cli.js run --features vulkan path/to/app.js
+```
+
+Both need `BUI_GPU=1 BUI_GPU_API=vulkan` at runtime. A missing local Vulkan
+runtime is an error; it never falls back to the ordinary full runtime or a
+prebuilt package. `--gpu` still accepts only `d3d11` and `d3d12`: patching an
+executable's default does not compile another backend.
+Vulkan is experimental and Windows-only. The loader is loaded at runtime;
+ordinary widgets need no shader compiler DLL, while effects additionally
+use `shaderc_shared.dll` beside the executable. See the
+[Vulkan guide](https://github.com/ppmpreetham/BUI/blob/main/docs/getting-started.md#experimental-vulkan-windows).
+
 ## How it's fast
 
 - **Its own UI thread:** BUI renders on a thread of its own, so it never

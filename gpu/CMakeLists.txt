@@ -29,7 +29,7 @@ target_include_directories(bui_gpu PUBLIC
 target_link_libraries(bui_gpu PUBLIC bui::core)
 # Opt-in Vulkan backend over the same batching/atlas core as Direct3D. The shaders use the
 # existing HLSL source; generated SPIR-V stays in the build tree.
-option(BUI_GPU_VULKAN "Build the experimental Windows Vulkan renderer (needs the Vulkan SDK)" OFF)
+# BUI_GPU_VULKAN is declared with the other optional parts in features.json.
 if(BUI_GPU_VULKAN AND BUI_GPU)
   if(NOT WIN32)
     message(FATAL_ERROR "BUI_GPU_VULKAN currently requires Windows")
@@ -56,7 +56,6 @@ if(BUI_GPU_VULKAN AND BUI_GPU)
   endforeach()
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gpu_vulkan_shaders.h" CONTENT "${_vk_header}")
   target_sources(bui_gpu PRIVATE intern/gpu_vulkan.c ${_vk_shaders})
-  target_compile_definitions(bui_gpu PRIVATE BUI_GPU_VULKAN=1)
   target_include_directories(bui_gpu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
                              "${BUI_SHADERC_INCLUDE_DIR}")
   # GPU_vulkan.h is public. Export headers without linking the Vulkan loader: ordinary

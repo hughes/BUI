@@ -667,6 +667,22 @@ static VALUE raster_height(VALUE self)
   return INT2NUM(BUI_raster_height(bui_raster_ptr(self)));
 }
 
+static VALUE raster_gpu_attach(VALUE self)
+{
+  return BUI_raster_gpu_attach(bui_raster_ptr(self), NULL, 1) ? Qtrue : Qfalse;
+}
+
+static VALUE raster_gpu_api(VALUE self)
+{
+  return INT2NUM(BUI_raster_gpu_api(bui_raster_ptr(self)));
+}
+
+static VALUE raster_gpu_release(VALUE self)
+{
+  BUI_raster_gpu_release(bui_raster_ptr(self));
+  return Qnil;
+}
+
 /* The frame as straight RGBA bytes, row by row (a binary String, a copy). */
 static VALUE raster_rgba(VALUE self)
 {
@@ -774,6 +790,9 @@ void bui_init_context(void)
   rb_define_method(bui_cRaster, "free", raster_free_now, 0);
   rb_define_method(bui_cRaster, "width", raster_width, 0);
   rb_define_method(bui_cRaster, "height", raster_height, 0);
+  rb_define_method(bui_cRaster, "gpu_attach", raster_gpu_attach, 0);
+  rb_define_method(bui_cRaster, "gpu_api", raster_gpu_api, 0);
+  rb_define_method(bui_cRaster, "gpu_release", raster_gpu_release, 0);
   rb_define_method(bui_cRaster, "rgba", raster_rgba, 0);
   rb_define_method(bui_cRaster, "pixel", raster_pixel, 2);
 }

@@ -21,3 +21,7 @@ napi-derive = "2.16"
 
 [build-dependencies]
 napi-build = "2"
+
+[features]
+# Source builds only; the published addon keeps the default native kit.
+vulkan = ["blenderui/vulkan", "blenderui-jsview/vulkan"]

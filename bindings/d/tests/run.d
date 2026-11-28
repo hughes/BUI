@@ -20,6 +20,7 @@ private void check(bool condition, string message) {
 }
 
 void main() {
+    testGpu();
     testVersion();
     testNodes();
     testRenderAndInput();
@@ -42,6 +43,37 @@ void main() {
     testCapi();
     testScreen();
     writeln("bindings/d: all tests passed");
+}
+
+private void testGpu() {
+    import std.process : environment;
+    import std.conv : to;
+    auto raster = new Raster(64, 48);
+    scope(exit) raster.free();
+    check(BUI_GPU_API_VULKAN == 4 && raster.gpuApi() == BUI_GPU_API_DEFAULT, "GPU ABI/default");
+    const requested = environment.get("BUI_TEST_GPU_API", "");
+    const expected = requested.length ? requested.to!int : BUI_GPU_API_DEFAULT;
+    if (requested.length) {
+        BUI_gpu_set_api(expected);
+        check(BUI_gpu_api() == expected && raster.gpuAttach(null, true), "GPU attachment");
+        check(raster.gpuApi() == expected, "unexpected GPU fallback");
+    }
+    scope(exit) BUI_gpu_set_api(BUI_GPU_API_DEFAULT);
+    raster.beginFrame(64, 48);
+    const float[4] color = [0.25f, 0.5f, 0.75f, 1.0f];
+    BUI_raster_fill_rect(raster.handle, 0, 0, 64, 48, color.ptr);
+    raster.endFrame();
+    const pixels = raster.pixels();
+    check(pixels.length == 64 * 48, "GPU readback dimensions");
+    const pixel = pixels[24 * 64 + 32];
+    const int[3] target = [64, 128, 191];
+    foreach (channel; 0 .. 3) {
+        const actual = cast(int)((pixel >> (16 - channel * 8)) & 255);
+        check(actual >= target[channel] - 2 && actual <= target[channel] + 2, "GPU readback color");
+    }
+    check(raster.gpuApi() == expected, "readback preserved backend");
+    raster.gpuRelease();
+    check(raster.gpuApi() == BUI_GPU_API_DEFAULT, "GPU release");
 }
 
 private void testVersion() {

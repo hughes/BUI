@@ -6,7 +6,7 @@ section: JavaScript & React
 order: 25
 languages: ["javascript"]
 badges: ["Svelte 5.57"]
-sources: ["docs/javascript.md", "bindings/svelte/README.md", "bindings/svelte/index.js", "bindings/svelte/events.js", "bindings/svelte/compile.js", "bindings/svelte/index.d.ts", "bindings/svelte/package.json", "bindings/svelte/examples/Counter.svelte", "bindings/svelte/examples/counter.js", "bindings/node/globals.js", "bindings/node/dom.js"]
+sources: ["docs/javascript.md", "bindings/svelte/README.md", "bindings/svelte/index.js", "bindings/svelte/events.js", "bindings/svelte/compile.js", "bindings/svelte/index.d.ts", "bindings/svelte/package.json", "bindings/svelte/examples/Counter.svelte", "bindings/svelte/examples/counter.js", "bindings/node/globals.js", "bindings/node/dom.js", "bindings/node/scripts/build.js", "bindings/node/index.js", "bindings/node/index.d.ts"]
 ---
 
 Write Svelte components as you would for the browser, and get a native desktop window instead. **`@blender-ui/svelte` mounts Svelte 5 components into BUI**: runes, snippets, bindings, transitions and `{#each}` blocks work as they do on the web, BUI draws the result on the CPU or the GPU, and Blender's widgets are one import away. No Electron, no webview.
@@ -78,6 +78,14 @@ window.body.className = 'm-0 bg-[#2b2b2b] text-[#e6e6e6]'
 ```
 
 To mount into a window you opened yourself, use `createRoot(window)`, then `root.render(Component, { props })` and `root.unmount()`. Closing the window unmounts its root (`onDestroy` runs). For tests, `act(fn)` runs `fn` and applies Svelte's pending updates at once (`flushSync`).
+
+For experimental Vulkan on Windows, use the checkout's
+[native addon source build](../native-api/#vulkan-source-builds), packages from
+the same checkout, `gpu: true`, and `BUI_GPU_API=vulkan`. Keep the usual Svelte
+import loader. Prebuilt packages keep Vulkan off. Async `window.gpuApi()` reports
+the actual native backend after startup; `null` means software, startup or a
+closed window. Headless tests and automation screenshots do not certify native
+GPU rendering.
 
 ## Elements, events and bindings
 

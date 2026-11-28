@@ -90,8 +90,11 @@ if (-not $generator) {
     $generator = "Visual Studio 17 2022"
 }
 
-# Configure only on the first run; CMake re-runs its checks after source edits.
-if (-not (Test-Path (Join-Path $build "CMakeCache.txt"))) {
+# Reconfigure when the explicit backend build option changes, including ON back to OFF.
+$vulkan = if ($env:BUI_GPU_VULKAN) { $env:BUI_GPU_VULKAN } else { "OFF" }
+$vulkanStamp = Join-Path $build "bui-vulkan-option.txt"
+$previousVulkan = if (Test-Path $vulkanStamp) { (Get-Content -Raw $vulkanStamp).Trim() } else { "" }
+if (-not (Test-Path (Join-Path $build "CMakeCache.txt")) -or $previousVulkan -ne $vulkan) {
     $configure = @(
         "-S", $root, "-B", $build, "-G", $generator
     )
@@ -106,10 +109,12 @@ if (-not (Test-Path (Join-Path $build "CMakeCache.txt"))) {
         "-DBUI_BUILD_QT_BACKEND=OFF",
         "-DBUI_BUILD_IMGUI=OFF"
     )
+    $configure += "-DBUI_GPU_VULKAN=$vulkan"
     & $cmake @configure
     if ($LASTEXITCODE -ne 0) {
         throw "CMake configure failed"
     }
+    Set-Content -LiteralPath $vulkanStamp -Value $vulkan
 }
 
 & $cmake --build $build --config Release --target bui_kit bui_api

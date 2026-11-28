@@ -6,7 +6,7 @@ section: JavaScript & React
 order: 27
 languages: ["javascript"]
 badges: ["Vue 3.5"]
-sources: ["docs/javascript.md", "bindings/vue/README.md", "bindings/vue/index.js", "bindings/vue/props.js", "bindings/vue/model.js", "bindings/vue/compile.js", "bindings/vue/index.d.ts", "bindings/vue/package.json", "bindings/vue/examples/Counter.vue", "bindings/vue/examples/counter.js", "examples/site/js/TodoVue.vue", "examples/site/js/todo_vue.mjs", "bindings/node/bench/Grid.vue", "bindings/node/bench/cells.js", "bindings/node/host.js", "bindings/node/dom.js", "bindings/node/platform.js", "website/src/content/docs/start/installation.mdx"]
+sources: ["docs/javascript.md", "bindings/vue/README.md", "bindings/vue/index.js", "bindings/vue/props.js", "bindings/vue/model.js", "bindings/vue/compile.js", "bindings/vue/index.d.ts", "bindings/vue/package.json", "bindings/vue/examples/Counter.vue", "bindings/vue/examples/counter.js", "examples/site/js/TodoVue.vue", "examples/site/js/todo_vue.mjs", "bindings/node/bench/Grid.vue", "bindings/node/bench/cells.js", "bindings/node/host.js", "bindings/node/dom.js", "bindings/node/platform.js", "website/src/content/docs/start/installation.mdx", "bindings/node/scripts/build.js", "bindings/node/index.js", "bindings/node/index.d.ts"]
 ---
 
 Write Vue components as you would for the browser, and get a native desktop window instead. **`@blender-ui/vue` mounts Vue 3 components into BUI**: refs, `v-model`, `v-if` and `v-for`, slots, `provide` / `inject`, `<script setup>` and TypeScript work as they do on the web, BUI draws the result on the CPU or the GPU, and Blender's widgets are one import away. No Electron, no webview.
@@ -85,6 +85,14 @@ render(app, { title: 'App', width: 800, height: 600 })
 ```
 
 To mount into a window you opened yourself, use `createRoot(window)`, then `root.render(component)` and `root.unmount()`. Closing the window unmounts its root (`onUnmounted` runs). Everything `vue` exports (`ref`, `computed`, `h`, `nextTick` ...) is exported here too, so one import is enough.
+
+For experimental Vulkan on Windows, use the checkout's
+[native addon source build](../native-api/#vulkan-source-builds), packages from
+the same checkout, `gpu: true`, and `BUI_GPU_API=vulkan`. Keep the usual Vue import
+loader. Prebuilt packages keep Vulkan off. Async `window.gpuApi()` reports the
+actual native backend after startup; `null` means software, startup or a closed
+window. Headless tests and automation screenshots do not certify native GPU
+rendering.
 
 ## Elements, events and `v-model`
 

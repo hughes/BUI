@@ -5,7 +5,7 @@ description: What works today, what's partial, and what's coming next, straight 
 section: Project
 order: 10
 page: roadmap/
-sources: ["README.md", "docs/qt.md", "docs/rust.md", "docs/imgui.md", "docs/javascript.md", "docs/publishing.md", "gpu/CMakeLists.txt", ".github/workflows/vulkan.yml"]
+sources: ["README.md", "docs/qt.md", "docs/rust.md", "docs/imgui.md", "docs/javascript.md", "docs/publishing.md", "gpu/CMakeLists.txt", ".github/workflows/vulkan.yml", "features.json", "bindings/rust/blenderui/Cargo.toml", "bindings/rust/blenderui-sys/src/vulkan.rs", "bindings/node/scripts/build.js"]
 ---
 
 Here's the honest picture. Most of BUI works today, a few parts are partial, and some are still plans. This page tells you which is which, so you never have to guess.
@@ -38,7 +38,7 @@ Each row has a status: **Works** when it works and is tested, **Partial** when c
     ["Qt syntax", "partial", "57% of Qt's methods on the core widget classes, with docks, toolbars, splitters, actions, Qt's layouts, dates and a calendar, model/view and real dialogs. Missing: QThread, drag and drop, Qt stylesheets"],
     ["CSS (Rust, JavaScript)", "partial", "261 of 745 W3C properties render and 129 more parse. Missing: 3D transforms, OpenType font features, multi-column layout"],
     ["Text", "partial", "Right-to-left text is reordered but not shaped; IME on Windows only"],
-    ["Windows Vulkan 1.1", "experimental", "Source builds only, off by default. Native and offscreen drawing, borrowed devices and sampled scene views; hosted CI compiles it, and a local or self-hosted Vulkan device runs validation. Other Vulkan platforms are not implemented."],
+    ["Windows Vulkan 1.1", "experimental", "Source builds only, off by default: CMake, Rust's vulkan feature, or the Node source builder (shared by React, Svelte and Vue). Native/offscreen drawing and a typed Rust borrowed-device ABI. Hosted CI compiles it; actual runtime validation needs a Vulkan device. Other Vulkan platforms are not implemented."],
     ["Rust components", "partial", "No async resources (<code>use_resource</code>) and no generic components yet"],
     ["Dear ImGui", "partial", "Python and safe Rust skip the <code>va_list</code>, <code>void*</code> and C-callback functions; in the Blender-widgets build, title bars, tooltips, plain popups, tables and the color picker keep ImGui's drawing"],
     ["npm packages", "partial", "Prebuilt for Windows x64, Linux x64 and macOS, one optional package per platform; no musl or arm64 Linux"],

@@ -159,6 +159,13 @@ if(BUI_LUA_ROCK)
 endif()
 
 if(BUI_BUILD_TESTS AND NOT BUI_LUA_ROCK)
+  add_test(NAME bui_lua_gpu COMMAND bui-lua ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gpu.lua
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  if(WIN32 AND BUI_GPU AND BUI_GPU_VULKAN)
+    add_test(NAME bui_lua_gpu_vulkan COMMAND bui-lua ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gpu.lua 4
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    bui_configure_vulkan_test(bui_lua_gpu_vulkan)
+  endif()
   add_test(NAME bui_lua_basic
     COMMAND bui-lua ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_basic.lua
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})

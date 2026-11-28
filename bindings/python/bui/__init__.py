@@ -266,6 +266,25 @@ def set_gpu(on: bool = True) -> None:
     buipy.set_gpu(bool(on))
 
 
+# GPU backend identifiers match the native C API. Selection does not attach a device.
+GPU_API_DEFAULT = buipy.GPU_API_DEFAULT
+GPU_API_D3D11 = buipy.GPU_API_D3D11
+GPU_API_D3D12 = buipy.GPU_API_D3D12
+GPU_API_OPENGL = buipy.GPU_API_OPENGL
+GPU_API_VULKAN = buipy.GPU_API_VULKAN
+
+
+def set_gpu_api(api: int) -> None:
+    """Select new GPU devices; ``BUI_GPU_API`` overrides. Vulkan needs a source build
+    with ``-DBUI_GPU_VULKAN=ON``. Inspect ``Raster.gpu_api`` to detect fallback."""
+    buipy.set_gpu_api(api)
+
+
+def gpu_api() -> int:
+    """Effective selection for new devices; this does not certify an attached GPU."""
+    return buipy.gpu_api()
+
+
 def set_slug(on: bool = True) -> None:
     """How the GPU renderer draws text. ``True`` (the default): Slug, glyph
     outlines evaluated in the pixel shader, sharp at any size. ``False``: a

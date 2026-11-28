@@ -19,6 +19,10 @@ const EXE = process.platform === 'win32' ? '.exe' : ''
 
 const packageName = (tag = TAG) => `@blender-ui/native-${tag}`
 
+/** A runtime's file name, shared by source builds, packaging and lookup. */
+const runtimeFile = (name = 'full', tag = TAG) =>
+  `bui-runtime${name === 'full' ? '' : `-${name}`}.${tag}${tag.startsWith('win32-') ? '.exe' : ''}`
+
 /** The folder of this platform's package, or null when it is not installed. */
 function packageDir () {
   try {
@@ -28,4 +32,4 @@ function packageDir () {
   }
 }
 
-module.exports = { TARGETS, TAG, EXE, packageName, packageDir }
+module.exports = { TARGETS, TAG, EXE, packageName, packageDir, runtimeFile }

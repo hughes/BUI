@@ -31,7 +31,33 @@ dotnet run --project examples/Widgets             # panels, fields, sliders, tog
 dotnet run -c Release --project bench/Cells -- --cells 3000 --mode anim   # the cells benchmark
 ```
 
-The projects copy the library from `build/bindings/csharp`; pass `-p:BuiNativeDir=<dir>` for another build directory. The libraries target `net8.0`; the tests and example target `net9.0`.
+The projects copy the library from `build/bindings/csharp`; pass `-p:BuiNativeDir=<dir>` for another build directory. The library and tests target `net8.0`; the examples and benchmark target `net9.0`.
+
+### Windows Vulkan source build
+
+Install the Vulkan SDK and set `VULKAN_SDK`. From the repository root:
+
+```powershell
+cmake -S . -B build-vulkan -DBUI_GPU=ON -DBUI_GPU_VULKAN=ON -DBUI_BUILD_CSHARP_BINDINGS=ON
+cmake --build build-vulkan --config Release --target bui_kit_shared
+$native = (Resolve-Path build-vulkan/bindings/csharp).Path
+$env:BUI_GPU_API = "vulkan"
+$env:BUI_TEST_GPU_API = "4"
+dotnet run --project bindings/csharp/tests/Bui.Tests "-p:BuiNativeDir=$native"
+```
+
+The optional GPU test requires actual backend `4`, renders widgets, reads back pixels and releases
+the device. Omit `BUI_TEST_GPU_API` for the normal headless CPU suite.
+
+`Kit.SelectedGpuApi = GpuApi.Vulkan` selects new devices; `BUI_GPU_API` overrides
+it. `Raster.AttachGpu()` attaches synchronously and offscreen by default. Require
+`raster.ActualGpuApi == GpuApi.Vulkan` to detect fallback; `ReleaseGpu()` returns
+it to CPU rendering. Selection alone does not enable acceleration on a window.
+
+Vulkan is an experimental native source-build option, not a switch that adds a
+backend to an existing NuGet native DLL. Normal widgets, text and images use
+build-time shaders; custom GPU effects also need `shaderc_shared.dll` available
+to the Windows DLL loader.
 
 ## Use a local build in your app
 

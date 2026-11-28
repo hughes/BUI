@@ -73,6 +73,35 @@ go test ./...                # both packages' tests, headless
 `BUI_SOURCE_DIR` to build another BUI checkout and `BUI_CMAKE_GENERATOR` for
 another CMake generator.
 
+### Windows Vulkan source build
+
+Install the Vulkan SDK and set `VULKAN_SDK`. From `bindings/go`, using the same
+MinGW/UCRT compiler for cgo and the native libraries:
+
+```powershell
+$env:CC = "C:/msys64/ucrt64/bin/gcc.exe"
+$env:CXX = "C:/msys64/ucrt64/bin/g++.exe"
+$env:BUI_GPU_VULKAN = "ON"
+go generate ./bui
+$env:BUI_GPU_API = "vulkan"
+$env:BUI_TEST_GPU_API = "4"
+go test ./bui -run '^TestGPUSelectionAndReadback$' -count=1
+```
+
+`BUI_GPU_VULKAN` controls the source build performed by `go generate`; changing
+it reconfigures the native build. It is not a runtime switch for existing
+libraries. Omit `BUI_TEST_GPU_API` to exercise the smoke's CPU path.
+
+`SetGPUAPI(GPUVulkan)` selects new devices; `SelectedGPUAPI()` returns the effective
+choice, with `BUI_GPU_API` taking precedence. `raster.AttachGPU()` attaches an
+offscreen device synchronously; require `raster.GPUAPI() == GPUVulkan` to detect
+fallback. `ReleaseGPU()` returns it to CPU rendering. Native windows retain
+their existing `UseGPU` method. API selection alone does not enable acceleration.
+
+Vulkan is experimental on Windows. Normal widgets, text and images use built-in
+shaders; custom GPU effects also require `shaderc_shared.dll` to be available to
+the Windows DLL loader.
+
 Use the module from your own with a `replace` pointing at a checkout (the
 module needs the C sources next to it, so it is not fetched on its own):
 

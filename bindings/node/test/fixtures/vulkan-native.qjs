@@ -1,0 +1,21 @@
+// QuickJS native-host smoke, usable without a bundler or npm dependencies.
+// Run the source-built Vulkan runtime with BUI_GPU=1 BUI_GPU_API=vulkan.
+// SPDX-License-Identifier: GPL-2.0-or-later
+'use strict'
+function fail (message) { console.error(message); process.exit(1) }
+if (process.platform !== 'win32' || process.env.BUI_GPU_API !== 'vulkan') fail('this smoke requires Windows and BUI_GPU_API=vulkan')
+const app = new __BUI_NATIVE__.NativeApp({ gpu: true }, () => {})
+if (app.headless) fail('this smoke requires a native window')
+app.openWindow(1, { title: 'BUI QuickJS Vulkan smoke', width: 200, height: 120, gpu: true })
+const deadline = Date.now() + 10000
+async function poll () {
+  const api = await app.gpuApi(1)
+  if (api === 'vulkan') {
+    const shot = await app.screenshot(1)
+    if (!(shot.width > 0 && shot.height > 0)) fail('the QuickJS window did not render')
+    console.log(JSON.stringify({ runtime: 'quickjs', gpuApi: api, width: shot.width, height: shot.height }))
+    app.quit()
+  } else if (api !== null || Date.now() >= deadline) fail(`expected Vulkan, actual ${api ?? 'software'}`)
+  else { app.requestFrame(1); setTimeout(() => poll().catch((e) => fail(String(e))), 25) }
+}
+poll().catch((e) => fail(String(e)))

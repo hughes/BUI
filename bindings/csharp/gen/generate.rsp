@@ -24,3 +24,6 @@ generate-macro-bindings
 exclude-funcs-with-body
 --exclude
 BUI_raster_sink
+BUI_gpu_set_api
+BUI_gpu_api
+BUI_raster_gpu_api

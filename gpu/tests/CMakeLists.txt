@@ -72,8 +72,17 @@ if(WIN32 AND BUI_GPU AND BUI_GPU_VULKAN)
   file(WRITE "${_validation}/vk_layer_settings.txt"
     "khronos_validation.validate_core = true\nkhronos_validation.thread_safety = true\n"
     "khronos_validation.validate_sync = true\nkhronos_validation.enable_message_limit = false\n")
-  set_tests_properties(${_vulkan_tests} PROPERTIES
-    ENVIRONMENT "BUI_GPU=1;BUI_GPU_API=vulkan;BUI_GPU_DEBUG=2;VK_LAYER_SETTINGS_PATH=${_validation}"
-    FAIL_REGULAR_EXPRESSION "bui gpu: Vulkan validation (warning|error):"
-    RUN_SERIAL TRUE TIMEOUT 120)
+  # Every language smoke uses the same strict backend and layer settings. APPEND preserves
+  # binding-specific environment such as Python's module path.
+  function(bui_configure_vulkan_test name)
+    set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT
+      "BUI_GPU=1" "BUI_GPU_API=vulkan" "BUI_GPU_DEBUG=2"
+      "VK_LAYER_SETTINGS_PATH=${CMAKE_BINARY_DIR}/gpu/tests/validation")
+    set_tests_properties(${name} PROPERTIES
+      FAIL_REGULAR_EXPRESSION "bui gpu: Vulkan validation (warning|error):"
+      RUN_SERIAL TRUE TIMEOUT 120)
+  endfunction()
+  foreach(name IN LISTS _vulkan_tests)
+    bui_configure_vulkan_test(${name})
+  endforeach()
 endif()

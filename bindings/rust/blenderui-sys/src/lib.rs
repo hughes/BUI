@@ -11,6 +11,9 @@ mod anim;
 pub use anim::*;
 mod shell;
 pub use shell::*;
+/// Typed raw Vulkan hosting calls, built only with the Windows `vulkan` feature.
+#[cfg(all(windows, feature = "vulkan"))]
+pub mod vulkan;
 
 // Accessibility: the kit's C calls into bui-a11y (its adapters) resolve against this crate, and its
 // node types are the ABI of `BK_a11y_*` (`BKA11yNode` is `bui_a11y::Node`, ...).
@@ -39,6 +42,20 @@ pub struct BKWindow {
 pub struct BuiRaster {
     _private: [u8; 0],
 }
+
+/// Raster mesh vertex (`GPU_raster.h`); `col` is straight-alpha `0xAABBGGRR`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct BuiMeshVertex {
+    pub x: c_float,
+    pub y: c_float,
+    pub u: c_float,
+    pub v: c_float,
+    pub col: u32,
+}
+
+pub const BUI_MESH_INDEX32: c_int = 1 << 0;
+pub const BUI_MESH_NEAREST: c_int = 1 << 1;
 
 // Event kinds (BK_EV_*).
 pub const BK_EV_CHANGE: c_int = 1;
@@ -135,11 +152,12 @@ pub const BK_EFFECT_MAX_INPUTS: usize = 8;
 pub const BUI_TARGET_RGBA8: c_int = 0;
 pub const BUI_TARGET_RGBA16F: c_int = 1;
 pub const BUI_TARGET_RGBA32F: c_int = 2;
-/// GPU renderer graphics APIs (`BuiGpuApi`, `BUI_gpu_set_api`): Windows picks Direct3D 11 or 12.
+/// GPU renderer graphics APIs (`BuiGpuApi`, `BUI_gpu_set_api`).
 pub const BUI_GPU_API_DEFAULT: c_int = 0;
 pub const BUI_GPU_API_D3D11: c_int = 1;
 pub const BUI_GPU_API_D3D12: c_int = 2;
 pub const BUI_GPU_API_OPENGL: c_int = 3;
+pub const BUI_GPU_API_VULKAN: c_int = 4;
 /// Which GPU renders on a machine with two (`BuiGpuAdapter`, `BUI_gpu_set_adapter`; Windows).
 pub const BUI_GPU_ADAPTER_DEFAULT: c_int = 0;
 pub const BUI_GPU_ADAPTER_HIGH_PERFORMANCE: c_int = 1;
@@ -589,9 +607,17 @@ unsafe extern "C" {
     pub fn BUI_raster_pixels(r: *const BuiRaster) -> *const u32;
     pub fn BUI_raster_begin_frame(r: *mut BuiRaster, width: c_int, height: c_int);
     pub fn BUI_raster_end_frame(r: *mut BuiRaster);
+    pub fn BUI_raster_set_alpha(r: *mut BuiRaster, on: c_int);
+    pub fn BUI_raster_fill_rect(r: *mut BuiRaster, x: c_float, y: c_float, width: c_float, height: c_float,
+                                rgba: *const c_float);
+    /// Indexed triangles sampling a BUI texture ID (including imported Vulkan views).
+    /// `idx` holds u16 indices, or u32 with BUI_MESH_INDEX32; `clip` may be null.
+    pub fn BUI_raster_mesh(r: *mut BuiRaster, vtx: *const BuiMeshVertex, n_vtx: c_int, idx: *const c_void,
+                           n_idx: c_int, flags: c_int, tex: c_int, clip: *const c_float, ox: c_float, oy: c_float);
     /// Offscreen GPU rendering with a null window (waits for the device); 0 when there is none.
     pub fn BUI_raster_gpu_attach(r: *mut BuiRaster, window_handle: *mut c_void, wait: c_int) -> c_int;
     pub fn BUI_raster_is_gpu(r: *const BuiRaster) -> c_int;
+    pub fn BUI_raster_gpu_release(r: *mut BuiRaster);
     /// An application shader over a box, on the GPU: 1 when drawn, 0 when it cannot run (the caller draws its fallback).
     pub fn BUI_raster_effect(r: *mut BuiRaster, x: c_float, y: c_float, w: c_float, h: c_float, effect: c_int,
                              inputs: *const c_int, floats: *const c_float, n_floats: c_int) -> c_int;

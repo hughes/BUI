@@ -52,6 +52,13 @@ Rebuilding the runtime per app would need a Rust and C toolchain on every machin
 | `media` | base + every image format + video |
 | `full` | media + the GPU renderer + the file browser + the desktop shell |
 
+The experimental Windows Vulkan runtime is **source-only**. It adds Vulkan to
+`full` and is not part of a default or published native build. Build it with
+`node scripts/build.js --vulkan` in the checkout's `bindings/node`, then use that
+checkout's CLI with `--features vulkan`. If it is missing locally, runtime
+selection fails instead of falling back to `full` or a prebuilt package. See
+[the packaging steps](../../javascript/standalone-executables/#source-only-vulkan-runtime).
+
 How `bui build` decides, explicit first:
 
 1. `--features png,video` on the command line;
@@ -64,4 +71,4 @@ It prints its choice (`bui: runtime "media" for png, video`). A path built at ru
 
 <BenchChart id="binary-size" />
 
-By feature, on Windows x64 with fat LTO: every image format together is about 596 KB (most of it libwebp and libjpeg-turbo), video 3 KB (the OS decodes; Media Foundation is loaded at run time), the Direct3D 11 renderer 42 KB and the file browser about 50 KB. The base runtime is about a tenth smaller than the full one; most of what remains is the same for every app: QuickJS, Rust's standard library, the CSS and layout engine, Blender's icons and the embedded Inter font. The Python wheel, the Node addon and cargo builds with default features have everything.
+By feature, on Windows x64 with fat LTO: every image format together is about 596 KB (most of it libwebp and libjpeg-turbo), video 3 KB (the OS decodes; Media Foundation is loaded at run time), the Direct3D 11 renderer 42 KB and the file browser about 50 KB. The base runtime is about a tenth smaller than the full one; most of what remains is the same for every app: QuickJS, Rust's standard library, the CSS and layout engine, Blender's icons and the embedded Inter font. These historical measurements do not include the opt-in Vulkan backend; default Cargo and native builds keep it off.

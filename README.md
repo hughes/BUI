@@ -1257,6 +1257,13 @@ editor ...) are a separate, larger set.
 windows require premultiplied-alpha surface support. See
 [the build and runtime limits](docs/getting-started.md#experimental-vulkan-windows).
 
+Rust source builds enable `--features vulkan` and select `GpuApi::Vulkan`.
+Python, Lua, C#, Go, Ruby and D expose backend selection and raster attachment;
+JavaScript, React, Svelte and Vue use a source-built Node addon or QuickJS runtime.
+See [Vulkan language bindings](docs/vulkan-bindings.md) for build commands,
+actual-backend queries and tests that reject software fallback. Prebuilt packages
+do not acquire Vulkan support from an environment variable alone.
+
 C/C++ hosts can [draw BUI on their existing Vulkan device](docs/vulkan-host.md)
 and sample scene image views without a CPU copy. The host owns submission and
 fences: submit BUI frames once, in order, on the same graphics queue, and wait

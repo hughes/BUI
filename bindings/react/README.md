@@ -187,6 +187,21 @@ launches.
 | QuickJS: with signals / with state | 58.7 / 19.7 | 14.9 / 51.0 ms | 61 / 67 MB |
 | *Rust, for reference* | 59.6 | 12.0 ms | 43 MB |
 
+## Experimental Vulkan on Windows
+
+React uses the same native kit as `@blender-ui/native`. Vulkan is off by
+default and is absent from the prebuilt addon. Build the checkout's native
+addon with `node scripts/build.js --vulkan` in `bindings/node`, use packages
+from that checkout, then run with `BUI_GPU=1 BUI_GPU_API=vulkan` and pass
+`gpu: true` to `render`. Building needs Rust, CMake, a C++ compiler and the
+Vulkan SDK. The [native binding guide](../node/README.md#experimental-vulkan-on-windows)
+has the complete build, addon-path and QuickJS packaging steps.
+
+The `window` returned by `render` has async `gpuApi()`: it reports the actual
+native backend, including `'vulkan'`; `null` means software, startup or a
+closed window. `headless: true` and automation screenshots do not prove GPU
+rendering. Other platforms keep their existing renderers.
+
 ## Requirements
 
 - **Windows x64** prebuilt. On **Linux**, build the `@blender-ui/native`

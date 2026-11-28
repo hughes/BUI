@@ -14,7 +14,7 @@ build = "build.rs"
 keywords = ["gui", "ui", "blender", "ffi"]
 categories = ["gui", "external-ffi-bindings"]
 # csrc/ is git-ignored (vendored by scripts/vendor_c.py), so list it explicitly
-include = ["src/**", "build.rs", "Cargo.toml", "LICENSE", "THIRD_PARTY_NOTICES.md", "csrc/**"]
+include = ["src/**", "tests/**", "build.rs", "Cargo.toml", "LICENSE", "THIRD_PARTY_NOTICES.md", "csrc/**"]
 
 [features]
 # Windows' native GDI text engine (system fonts) instead of the portable
@@ -44,6 +44,9 @@ jxl = [] # JPEG XL images and animations
 heic = [] # HEIC images through the OS decoder (nothing vendored)
 video = [] # <video> through the OS decoders
 gpu = [] # GPU renderers: Direct3D 11 (Windows), OpenGL 3.3 (Linux)
+# Experimental Windows Vulkan 1.1; requires the Vulkan SDK only when building for Windows.
+# Other targets keep their existing backend, including with --all-features.
+vulkan = ["gpu", "dep:ash"]
 freetype = [] # Text through the vendored FreeType like Blender's BLF
 filebrowser = [] # Blender's File Browser
 anim = [] # animation: GSAP and Motion (kit/intern/anim)
@@ -66,5 +69,10 @@ imgui-blender-widgets = ["imgui"]
 # the kit's accessibility adapters (AccessKit); its C ABI links with the kit
 bui-a11y = { path = "../../../platform/a11y", version = "0.6.0", optional = true }
 
+[target.'cfg(windows)'.dependencies]
+# Vulkan's own typed handles keep the hosting ABI identical to GPU_vulkan.h.
+ash = { version = "0.38", default-features = false, features = ["loaded"], optional = true }
+
 [build-dependencies]
 cmake = "0.1"
+cc = "1"

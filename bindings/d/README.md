@@ -67,6 +67,33 @@ To build another BUI checkout, set `BUI_SOURCE_DIR` before DUB runs. Set
 `BUI_CMAKE_GENERATOR` when you want a generator other than Visual Studio, such
 as `"Ninja"` with `cl` on `PATH`.
 
+### Windows Vulkan source build
+
+With the Vulkan SDK installed and `VULKAN_SDK` set, run from `bindings/d` in a
+Developer PowerShell with the MSVC toolchain available:
+
+```powershell
+$env:BUI_GPU_VULKAN = "ON"
+$env:BUI_GPU_API = "vulkan"
+$env:BUI_TEST_GPU_API = "4"
+dub run --config=test --compiler=ldc2
+```
+
+`BUI_GPU_VULKAN` controls the native source build performed before DUB builds;
+changing it reconfigures CMake. It cannot enable Vulkan in existing libraries.
+The test requires actual backend `4` and verifies a known-color GPU readback.
+Omit `BUI_TEST_GPU_API` for the normal CPU suite.
+
+Select new devices with `BUI_gpu_set_api(BUI_GPU_API_VULKAN)`. `BUI_gpu_api()`
+reports the effective choice, with `BUI_GPU_API` taking precedence. Attach a
+headless raster with `raster.gpuAttach(null, true)` and check
+`raster.gpuApi() == BUI_GPU_API_VULKAN` to reject fallback. `gpuRelease()` returns
+it to CPU rendering. Selection alone does not enable acceleration on a window.
+
+Vulkan is experimental on Windows. Normal widgets, text and images use built-in
+shaders; custom GPU effects also require `shaderc_shared.dll` to be available to
+the Windows DLL loader.
+
 ## A first window
 
 `examples/hello.d`:

@@ -260,6 +260,13 @@ impl GpuTarget {
     pub const fn size(&self) -> (usize, usize) {
         self.size
     }
+
+    /// The device actually rendering this target, after any fallback.
+    #[must_use]
+    pub fn gpu_api(&self) -> Option<crate::GpuApi> {
+        // SAFETY: this target owns its live raster until Drop.
+        crate::GpuApi::from_raw(unsafe { sys::BUI_raster_gpu_api(self.raster.as_ptr()) })
+    }
 }
 
 impl Drop for GpuTarget {

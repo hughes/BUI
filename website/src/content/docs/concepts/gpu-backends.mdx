@@ -5,7 +5,7 @@ description: Choose a graphics API and adapter, enable experimental Windows Vulk
 section: Concepts
 order: 31
 languages: ["rust", "c", "javascript"]
-sources: ["CHANGELOG.md", "docs/vulkan-host.md", "gpu/include/GPU_raster.h", "gpu/include/GPU_vulkan.h", "gpu/intern/gpu_raster.c", "gpu/intern/gpu_device.c", "gpu/intern/gpu_d3d11.c", "gpu/intern/gpu_d3d12.c", "gpu/intern/gpu_vulkan.c", "gpu/CMakeLists.txt", "gpu/tests/CMakeLists.txt", "gpu/intern/gpu_dx.c", "gpu/intern/gpu_gl.c", "examples/vulkan_host.c", "examples/CMakeLists.txt", ".github/workflows/vulkan.yml", "bindings/rust/blenderui/src/window.rs", "bindings/node/cli.js", "bindings/node/windows.js"]
+sources: ["CHANGELOG.md", "docs/vulkan-host.md", "features.json", "gpu/include/GPU_raster.h", "gpu/include/GPU_vulkan.h", "gpu/intern/gpu_raster.c", "gpu/intern/gpu_device.c", "gpu/intern/gpu_d3d11.c", "gpu/intern/gpu_d3d12.c", "gpu/intern/gpu_vulkan.c", "gpu/CMakeLists.txt", "gpu/tests/CMakeLists.txt", "gpu/intern/gpu_dx.c", "gpu/intern/gpu_gl.c", "examples/vulkan_host.c", "examples/CMakeLists.txt", ".github/workflows/vulkan.yml", "bindings/rust/blenderui/Cargo.toml", "bindings/rust/blenderui/src/window.rs", "bindings/rust/blenderui/src/shader.rs", "bindings/rust/blenderui/examples/vulkan.rs", "bindings/rust/blenderui-sys/src/vulkan.rs", "bindings/node/scripts/build.js", "bindings/node/features.js", "bindings/node/index.js", "bindings/node/index.d.ts", "bindings/node/cli.js", "bindings/node/windows.js"]
 ---
 
 [CPU and GPU rendering](../rendering/) says when to use the GPU. This page is about **which GPU, and which graphics API**, once you have turned it on. It matters most on Windows, where BUI can draw through Direct3D 11 or Direct3D 12 and a laptop often has two graphics cards.
@@ -24,7 +24,7 @@ Everything here changes how the frame is *produced*, never what it looks like: a
 | Direct3D in a VM or CI | `BUI_GPU_WARP=1` |
 | Direct3D's debug layer or Vulkan validation | `BUI_GPU_DEBUG=2` |
 
-These environment variables are read by the C kit, so they work from any binding linked to a kit with the selected backend. Rust and C can also choose Direct3D in code, and the `bui` command can bake a Direct3D choice into an executable.
+These environment variables are read by the C kit, so they work from any binding linked to a kit with the selected backend. Rust and C can also choose in code. The `bui` command can bake a Direct3D choice into an executable; its marker does not add an uncompiled backend.
 
 ## Direct3D 11 or 12 (Windows)
 
@@ -99,9 +99,53 @@ cmake --build build-vulkan --config Release
 
 Set `BUI_GPU=1` and `BUI_GPU_API=vulkan` when you run the app, or call
 `BUI_gpu_set_api(BUI_GPU_API_VULKAN)` before creating its GPU raster.
-Use the environment variable from Rust and JavaScript with a Vulkan-enabled
-native kit. Setting it does not rebuild a published package. There is no Vulkan
-Cargo feature, Rust enum variant or `bui build --gpu vulkan` option yet.
+Setting the environment variable does not rebuild a published package. Build
+the Vulkan-enabled kit first. Rust and JavaScript have source-build paths below;
+the default native builds and prebuilt npm packages keep Vulkan off.
+
+### Cargo source builds
+
+Enable the `vulkan` Cargo feature on Windows. In a checkout, run the native
+example from the repository root:
+
+```sh
+cargo run --manifest-path bindings/rust/Cargo.toml -p blenderui --features vulkan --example vulkan
+```
+
+Select `Application::new().gpu(true).gpu_api(GpuApi::Vulkan)` in your app,
+or set `BUI_GPU_API=vulkan`. `Window::gpu_api()` and `GpuTarget::gpu_api()` report
+the actual backend after fallback; `None` means software or startup. The feature
+needs the same Vulkan SDK and build tools as CMake. It is off by default and does
+not create a Vulkan backend on Linux or macOS.
+
+For an existing Vulkan renderer, `blenderui::sys::vulkan` exposes the unsafe
+borrowed-device ABI with typed `ash` 0.38 handles. That module and its optional
+`ash` dependency are enabled only on Windows with `vulkan`. The host keeps
+submission, fences and handle ownership under the same
+[hosting contract](https://github.com/ppmpreetham/BUI/blob/main/docs/vulkan-host.md).
+
+### JavaScript source builds
+
+Node.js, React, Svelte and Vue share the native addon. With Rust, CMake, a C++
+compiler and the SDK installed, run `npm ci` in the checkout's `bindings` folder,
+then build from `bindings/node`:
+
+```sh
+node scripts/build.js --vulkan
+```
+
+Use the JavaScript packages from the same checkout and run with `BUI_GPU=1`
+and `BUI_GPU_API=vulkan`. `--vulkan --only addon` builds just the addon;
+the full command also builds a separate source-only QuickJS runtime. Default
+builds and release packaging skip that runtime. See the
+[JavaScript source-build steps](../../javascript/native-api/#vulkan-source-builds)
+and [standalone packaging](../../javascript/standalone-executables/#source-only-vulkan-runtime).
+
+Async `window.gpuApi()` reports `'d3d11'`, `'d3d12'`, `'opengl'`, `'vulkan'`, or
+`null` for software, startup or a closed window. Check after startup when your
+app requires Vulkan. A headless window and `screenshot()`'s automation raster
+do not certify native GPU rendering. `bui build --gpu vulkan` is still rejected;
+selecting a default in binary metadata cannot compile the backend.
 
 The Vulkan loader is loaded at run time. If a device cannot start, the raster
 stays on the CPU. Effects additionally load `shaderc_shared.dll` beside the app;

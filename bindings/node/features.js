@@ -17,6 +17,7 @@
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
+const platform = require('./platform.js')
 
 /** The table: next to this file in the package, else the repository's. */
 function table () {
@@ -72,13 +73,38 @@ function pickRuntime (needed, t = table()) {
   const known = new Set(t.features.map((f) => f.name))
   needed = new Set(needed instanceof Map ? needed.keys() : needed)
   for (const n of needed) if (!known.has(n)) throw new Error(`unknown feature "${n}" (features.json: ${[...known].join(', ')})`)
+  for (const f of t.features) {
+    if (needed.has(f.name)) for (const r of f.requires || []) needed.add(r)
+  }
   const rt = t.runtimes.find((r) => [...needed].every((n) => r.features.includes(n)))
   if (!rt) {
-    const full = t.runtimes[t.runtimes.length - 1]
-    const missing = [...needed].filter((n) => !full.features.includes(n))
+    const missing = [...needed].filter((n) => !t.runtimes.some((r) => r.features.includes(n)))
     throw new Error(`no prebuilt runtime has ${missing.join(', ')}: build one with cargo (see docs: binary size)`)
   }
   return rt
 }
 
-module.exports = { table, detect, configured, pickRuntime }
+/** Find an installed runtime. Source-only variants must exist locally: never use a full fallback. */
+function runtimePath (name = 'full', options = {}) {
+  const t = options.table ?? table()
+  const rt = t.runtimes.find((r) => r.name === name)
+  if (!rt) throw new Error(`unknown runtime "${name}"`)
+  const localDir = options.localDir ?? __dirname
+  const packageDir = options.packageDir === undefined ? platform.packageDir() : options.packageDir
+  const file = platform.runtimeFile(name)
+  for (const dir of rt.source_only ? [localDir] : [localDir, packageDir]) {
+    if (dir && fs.existsSync(path.join(dir, file))) return path.join(dir, file)
+  }
+  if (rt.source_only) {
+    throw new Error(`the ${name} runtime is source-only and is not built locally: run node scripts/build.js --vulkan in bindings/node; prebuilt packages and the full runtime do not include Vulkan`)
+  }
+  const workspace = options.workspaceDir ?? path.join(__dirname, '../rust/target')
+  for (const profile of ['dist', 'release']) {
+    const built = path.join(workspace, profile, `bui-runtime${platform.EXE}`)
+    if (name === 'full' && fs.existsSync(built)) return built
+  }
+  if (name !== 'full') return runtimePath('full', options)
+  throw new Error(`no bui-runtime for ${platform.TAG}: install ${platform.packageName()} (an optional dependency), or run npm run build in bindings/node`)
+}
+
+module.exports = { table, detect, configured, pickRuntime, runtimePath }

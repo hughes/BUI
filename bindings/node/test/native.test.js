@@ -7,6 +7,7 @@ test('tree, styles, Tailwind, events, screenshot (headless)', async (t) => {
   const app = new App({ headless: true })
   t.after(() => app.quit())
   const win = app.window({ width: 320, height: 200 })
+  assert.strictEqual(await win.gpuApi(), null, 'a headless software window reports no GPU backend')
   win.body.style = 'margin: 0; background: #000'
   const box = win.createElement('div')
   box.className = 'w-[100px] h-[40px] bg-[#ff0000]'

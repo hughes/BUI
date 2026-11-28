@@ -18,6 +18,7 @@
     {"name": "svg", "option": "BUI_IMAGE_SVG", "default": true, "group": "images", "ext": ["svg"], "doc": "SVG images (nanosvg, which the icons use anyway: no extra code)"},
     {"name": "video", "option": "BUI_VIDEO", "default": true, "group": "video", "ext": ["mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv", "ogv"], "tags": ["video"], "doc": "<video> through the OS decoders (Media Foundation, AVFoundation, GStreamer), loaded at run time"},
     {"name": "gpu", "option": "BUI_GPU", "default": true, "group": "rendering", "doc": "GPU renderers: Direct3D 11 (Windows), OpenGL 3.3 (Linux); without it, the software raster only"},
+    {"name": "vulkan", "option": "BUI_GPU_VULKAN", "default": false, "cargo_default": false, "requires": ["gpu"], "group": "rendering", "doc": "Experimental Windows Vulkan 1.1 renderer; source builds need the Vulkan SDK, glslc and shaderc headers"},
     {"name": "freetype", "option": "BUI_TEXT_FREETYPE", "default": true, "group": "rendering", "always": true, "doc": "Text through the vendored FreeType like Blender's BLF (else stb_truetype); every bui build runtime has it, so text looks the same"},
     {"name": "anim", "option": "BUI_ANIM", "default": true, "group": "ui", "markers": ["animate", "timeline", "fromTo", "quickTo", "stagger", "whileHover", "whileTap", "whileInView", "useSpring", "useMotionValue"], "doc": "Animation: GSAP-style and Motion-style tweens, timelines, springs and every easing (kit/intern/anim)"},
     {"name": "shell", "option": "BUI_SHELL", "default": true, "group": "ui", "markers": [".createTray", ".notify", ".setProgressBar", ".addRecentDocument"], "doc": "The desktop shell: tray icons and their menus, notifications, taskbar progress, recent files (kit/intern/shell; the system's libraries loaded at run time)"},
@@ -29,6 +30,7 @@
   "runtimes": [
     {"name": "base", "features": ["svg", "freetype", "anim"], "doc": "UI and text, SVG images"},
     {"name": "media", "features": ["svg", "freetype", "anim", "png", "gif", "bmp", "tga", "qoi", "jpeg", "webp", "hdr", "pnm", "video", "tiff", "exr", "avif", "jxl", "heic"], "doc": "base + every image format + video"},
-    {"name": "full", "features": ["svg", "freetype", "anim", "png", "gif", "bmp", "tga", "qoi", "jpeg", "webp", "hdr", "pnm", "video", "gpu", "filebrowser", "shell", "tiff", "exr", "avif", "jxl", "heic"], "doc": "everything a JavaScript app can use"}
+    {"name": "full", "features": ["svg", "freetype", "anim", "png", "gif", "bmp", "tga", "qoi", "jpeg", "webp", "hdr", "pnm", "video", "gpu", "filebrowser", "shell", "tiff", "exr", "avif", "jxl", "heic"], "doc": "everything in the default JavaScript native build"},
+    {"name": "vulkan", "source_only": true, "features": ["svg", "freetype", "anim", "png", "gif", "bmp", "tga", "qoi", "jpeg", "webp", "hdr", "pnm", "video", "gpu", "filebrowser", "shell", "tiff", "exr", "avif", "jxl", "heic", "vulkan"], "doc": "full + experimental Windows Vulkan; build locally with node scripts/build.js --vulkan"}
   ]
 }

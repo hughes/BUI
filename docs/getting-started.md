@@ -62,7 +62,12 @@ Run with `BUI_GPU=1` and `BUI_GPU_API=vulkan`, or call
 `BUI_gpu_set_api(BUI_GPU_API_VULKAN)` before creating a GPU raster.
 The environment variable works from any binding linked to that Vulkan-enabled
 native kit. It does not enable Vulkan in a kit built without the backend.
-No Cargo feature, Rust enum variant or `bui build --gpu vulkan` option is provided yet.
+Rust source builds use `--features vulkan` and `GpuApi::Vulkan`. JavaScript source
+builds use `node scripts/build.js --vulkan` in `bindings/node`; the standalone
+runtime is selected with `node cli.js run --features vulkan app.js` from that directory
+(CLI bundling requires Bun). The packaged
+`bui build --gpu` option still accepts Direct3D only. See
+[Vulkan language bindings](vulkan-bindings.md) for each build and strict smoke test.
 
 The backend loads the Vulkan loader at run time. If it cannot create a device,
 the raster stays on the CPU; `BUI_GPU_DEBUG=1` reports why. Effects additionally

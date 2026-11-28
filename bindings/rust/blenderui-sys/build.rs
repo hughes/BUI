@@ -38,6 +38,9 @@ fn main() {
     // `imgui`: Dear ImGui on BUI + its C API (C++), built by the same CMake project
     let imgui = std::env::var("CARGO_FEATURE_IMGUI").is_ok();
     let mut config = cmake::Config::new(&root);
+    let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let vulkan = target == "windows" && std::env::var_os("CARGO_FEATURE_VULKAN").is_some();
+    println!("cargo:rerun-if-env-changed=VULKAN_SDK");
     let wasi = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("wasi");
     println!("cargo:rerun-if-env-changed=WASI_SYSROOT");
     if wasi {
@@ -54,7 +57,10 @@ fn main() {
             manifest_toml.lines().any(|l| l.starts_with(name) && l[name.len()..].trim_start().starts_with('=')),
             "features.json has `{name}`: add it to blenderui-sys's (and blenderui's) [features]"
         );
-        let on = std::env::var_os(format!("CARGO_FEATURE_{}", name.to_uppercase().replace('-', "_"))).is_some();
+        let on = std::env::var_os(format!("CARGO_FEATURE_{}", name.to_uppercase().replace('-', "_"))).is_some()
+            // Like the OS-specific image/shell features, cargo --all-features remains portable.
+            // The Vulkan C backend and its typed hosting API currently exist only on Windows.
+            && (name != "vulkan" || vulkan);
         config.define(option, if on { "ON" } else { "OFF" });
     }
     println!("cargo:rerun-if-changed={}", root.join("features.json").display());
@@ -91,6 +97,20 @@ fn main() {
         .build();
 
     let build = dst.join("build");
+    if vulkan {
+        // Use the SDK already resolved by CMake, rather than a second platform/toolchain recipe.
+        // The tiny probe lets Rust tests compare every hosting struct's actual C ABI.
+        let cache = std::fs::read_to_string(build.join("CMakeCache.txt")).expect("CMake cache");
+        let headers = cache.lines().find_map(|line| line.strip_prefix("Vulkan_INCLUDE_DIR:PATH="))
+            .expect("CMake resolved Vulkan headers");
+        cc::Build::new()
+            .file(manifest.join("src/vulkan_abi.c"))
+            .include(root.join("gpu/include"))
+            .include(root.join("core/include"))
+            .include(headers)
+            .compile("bui_rust_vulkan_abi");
+        println!("cargo:rerun-if-changed=src/vulkan_abi.c");
+    }
     if imgui {
         for sub in ["", "Release"] {
             println!("cargo:rustc-link-search=native={}", build.join("bindings/imgui").join(sub).display());
@@ -107,7 +127,6 @@ fn main() {
     for lib in ["bui_kit", "bui_gpu", "bui_core"] {
         println!("cargo:rustc-link-lib=static={lib}");
     }
-    let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if wasi {
         // libc++ (the no-exceptions build) and the emulated parts of libc the kit was compiled against, from
         // the WASI sysroot; libc itself is Rust's own

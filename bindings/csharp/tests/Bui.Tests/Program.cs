@@ -66,6 +66,45 @@ Test("library and header versions match", () =>
     Check(Kit.Version == header, $"library {Kit.Version}, header {header}");
 });
 
+Test("GPU selection and explicit backend readback", () =>
+{
+    using var raster = new Raster(64, 48);
+    Check(raster.ActualGpuApi == GpuApi.Default, "new raster must be on the CPU");
+    Check((int)GpuApi.Vulkan == 4, "Vulkan ABI identifier");
+    Throws<ArgumentOutOfRangeException>(() => Kit.SelectedGpuApi = (GpuApi)(-1), "invalid backend");
+    string? requested = Environment.GetEnvironmentVariable("BUI_TEST_GPU_API");
+    var expected = requested is null ? GpuApi.Default :
+        (GpuApi)int.Parse(requested, System.Globalization.CultureInfo.InvariantCulture);
+    try
+    {
+        if (requested is not null)
+        {
+            Kit.SelectedGpuApi = expected;
+            Check(Kit.SelectedGpuApi == expected, "effective selection");
+            Check(raster.AttachGpu(), "GPU attachment");
+            Check(raster.ActualGpuApi == expected, $"unexpected fallback: {raster.ActualGpuApi}");
+        }
+        using var root = new Frame();
+        root.Add(new Bui.Button("GPU") { Geometry = GeometryManager.Pack });
+        using var context = new Context(root);
+        context.Render(raster, full: true);
+        bool varied = false;
+        ReadOnlySpan<uint> pixels = raster.Pixels;
+        foreach (uint pixel in pixels)
+        {
+            varied |= pixel != pixels[0];
+        }
+        Check(varied, "widget render/readback must contain distinct pixels");
+        Check(raster.ActualGpuApi == expected, "readback preserved backend");
+        raster.ReleaseGpu();
+        Check(raster.ActualGpuApi == GpuApi.Default, "release returned to CPU");
+    }
+    finally
+    {
+        Kit.SelectedGpuApi = GpuApi.Default;
+    }
+});
+
 Test("unknown node type and property throw", () =>
 {
     Throws<ArgumentException>(() => _ = new Node("no-such-type"), "node type");

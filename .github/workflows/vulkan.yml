@@ -31,6 +31,13 @@ jobs:
         compiler: [msvc, mingw]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        if: matrix.compiler == 'msvc'
+        with:
+          dotnet-version: '8.0.x'
       - name: Vulkan SDK
         uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
         with:
@@ -48,7 +55,8 @@ jobs:
         run: >
           cmake -S . -B build-vulkan -A x64
           -DBUI_GPU_VULKAN=ON -DBUI_BUILD_EXAMPLES=ON
-          -DBUI_BUILD_PYTHON_BINDINGS=OFF
+          -DBUI_BUILD_PYTHON_BINDINGS=ON -DBUI_BUILD_LUA_BINDINGS=ON
+          -DBUI_BUILD_CSHARP_BINDINGS=ON
       - name: Configure (MinGW)
         if: matrix.compiler == 'mingw'
         shell: msys2 {0}
@@ -66,6 +74,9 @@ jobs:
         run: >
           ctest --test-dir build-vulkan -C Release -R "^(vulkan_header|gpu_choice)$"
           --output-on-failure --output-junit compile-checks.xml
+      - name: Managed binding build (MSVC)
+        if: matrix.compiler == 'msvc'
+        run: dotnet build bindings/csharp/tests/Bui.Tests -p:BuiNativeDir="${{ github.workspace }}/build-vulkan/bindings/csharp"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -75,6 +86,38 @@ jobs:
             build-vulkan/Testing/Temporary/LastTest.log
             build-vulkan/CMakeCache.txt
 
+  rust:
+    name: Rust and JavaScript Vulkan source build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vulkan SDK
+        uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
+        with:
+          version: 1.4.313.1
+          cache: true
+      - name: Compile explicit Vulkan examples and hardware tests
+        working-directory: bindings/rust
+        run: |
+          cargo test --locked -p blenderui --features vulkan --test vulkan --no-run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked -p blenderui --features vulkan --example vulkan
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p blenderui-sys --no-default-features --features vulkan --test vulkan_host --no-run
+      - name: C ABI and null-input checks (no device)
+        working-directory: bindings/rust
+        run: cargo test --locked -p blenderui-sys --no-default-features --features vulkan --lib
+      - name: Build Node addon and QuickJS runtime
+        working-directory: bindings/node
+        run: node scripts/build.js --debug --vulkan
+      - name: Source-only runtime selection checks
+        run: node --test bindings/node/test/build.test.js bindings/node/test/features.test.js bindings/node/test/windows.test.js
+
   hardware:
     name: Vulkan validation (Windows driver)
     if: github.event_name == 'workflow_dispatch' && inputs.hardware_tests
@@ -82,12 +125,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       # This runner supplies VULKAN_SDK, glslc, shaderc and the validation layer.
       - name: Configure
         run: >
           cmake -S . -B build-vulkan-hardware -A x64
           -DBUI_GPU_VULKAN=ON -DBUI_BUILD_EXAMPLES=ON
-          -DBUI_BUILD_PYTHON_BINDINGS=OFF
+          -DBUI_BUILD_PYTHON_BINDINGS=ON -DBUI_BUILD_LUA_BINDINGS=ON
       - name: Build
         run: cmake --build build-vulkan-hardware --config Release --parallel 4
       - name: Device and layer identity
@@ -98,6 +145,20 @@ jobs:
         run: >
           ctest --test-dir build-vulkan-hardware -C Release -R vulkan
           --parallel 1 --output-on-failure --output-junit vulkan-tests.xml
+      - name: Rust native and borrowed-device validation
+        working-directory: bindings/rust
+        env:
+          BUI_GPU: '1'
+          BUI_GPU_API: vulkan
+          BUI_GPU_DEBUG: '2'
+          VK_LAYER_SETTINGS_PATH: ${{ github.workspace }}/build-vulkan-hardware/gpu/tests/validation
+        run: |
+          cargo test --locked -p blenderui --features vulkan --test vulkan -- --ignored --test-threads=1 --nocapture 2>&1 | Tee-Object rust-vulkan.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path rust-vulkan.log -Pattern 'bui gpu: Vulkan validation (warning|error):' -Quiet) { exit 1 }
+          cargo test --locked -p blenderui-sys --no-default-features --features vulkan --test vulkan_host -- --ignored --test-threads=1 --nocapture 2>&1 | Tee-Object rust-vulkan-host.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path rust-vulkan-host.log -Pattern 'bui gpu: Vulkan validation (warning|error):' -Quiet) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -106,3 +167,4 @@ jobs:
             build-vulkan-hardware/vulkan-tests.xml
             build-vulkan-hardware/Testing/Temporary/LastTest.log
             build-vulkan-hardware/CMakeCache.txt
+            bindings/rust/rust-vulkan*.log

@@ -288,6 +288,29 @@ static PyObject *raster_size(BuiPyRaster *self, void *closure)
   return Py_BuildValue("(ii)", BUI_raster_width(self->raster), BUI_raster_height(self->raster));
 }
 
+static PyObject *raster_gpu_api(BuiPyRaster *self, void *closure)
+{
+  (void)closure;
+  return PyLong_FromLong(BUI_raster_gpu_api(self->raster));
+}
+
+static PyObject *raster_gpu_attach(BuiPyRaster *self, PyObject *args, PyObject *kw)
+{
+  unsigned long long handle = 0;
+  static char *keys[] = {"window_handle", NULL};
+  if (!PyArg_ParseTupleAndKeywords(args, kw, "|K:gpu_attach", keys, &handle)) {
+    return NULL;
+  }
+  return PyBool_FromLong(BUI_raster_gpu_attach(self->raster, (void *)(uintptr_t)handle, 1));
+}
+
+static PyObject *raster_gpu_release(BuiPyRaster *self, PyObject *noargs)
+{
+  (void)noargs;
+  BUI_raster_gpu_release(self->raster);
+  Py_RETURN_NONE;
+}
+
 static PyObject *raster_damage(BuiPyRaster *self, PyObject *noargs)
 {
   (void)noargs;
@@ -390,6 +413,9 @@ static PyObject *raster_text_runs(BuiPyRaster *self, PyObject *noargs)
 }
 
 static PyMethodDef raster_methods[] = {
+    {"gpu_attach", (PyCFunction)(void (*)(void))raster_gpu_attach, METH_VARARGS | METH_KEYWORDS,
+     "gpu_attach(window_handle=0): synchronously attach the selected GPU, offscreen by default."},
+    {"gpu_release", (PyCFunction)raster_gpu_release, METH_NOARGS, "Release this raster's GPU device."},
     {"damage", (PyCFunction)raster_damage, METH_NOARGS,
      "damage() -> [(x, y, w, h)]: regions that changed in the last frame."},
     {"invalidate", (PyCFunction)raster_invalidate, METH_NOARGS,
@@ -405,6 +431,7 @@ static PyMethodDef raster_methods[] = {
 };
 
 static PyGetSetDef raster_getset[] = {
+    {"gpu_api", (getter)raster_gpu_api, NULL, "Actual GPU API, or GPU_API_DEFAULT for CPU rendering", NULL},
     {"size", (getter)raster_size, NULL, "(width, height) of the frame buffer", NULL},
     {NULL, NULL, NULL, NULL, NULL},
 };
@@ -1172,6 +1199,28 @@ static PyObject *buipy_gpu_default(PyObject *self, PyObject *noargs)
   return PyBool_FromLong(BUI_gpu_default());
 }
 
+static PyObject *buipy_set_gpu_api(PyObject *self, PyObject *arg)
+{
+  (void)self;
+  const long api = PyLong_AsLong(arg);
+  if (api == -1 && PyErr_Occurred()) {
+    return NULL;
+  }
+  if (api < BUI_GPU_API_DEFAULT || api > BUI_GPU_API_VULKAN) {
+    PyErr_SetString(PyExc_ValueError, "unknown GPU API");
+    return NULL;
+  }
+  BUI_gpu_set_api((int)api);
+  Py_RETURN_NONE;
+}
+
+static PyObject *buipy_gpu_api(PyObject *self, PyObject *noargs)
+{
+  (void)self;
+  (void)noargs;
+  return PyLong_FromLong(BUI_gpu_api());
+}
+
 static PyObject *buipy_version(PyObject *self, PyObject *args)
 {
   int major, minor, patch;
@@ -1264,6 +1313,9 @@ static PyMethodDef buipy_methods[] = {
     {"set_gpu", buipy_set_gpu, METH_O,
      "set_gpu(on): new native windows draw on the GPU (Direct3D 11). BUI_GPU=1/0 overrides."},
     {"gpu_default", buipy_gpu_default, METH_NOARGS, "Whether new native windows use the GPU."},
+    {"set_gpu_api", buipy_set_gpu_api, METH_O,
+     "set_gpu_api(api): select new devices; BUI_GPU_API overrides. Does not enable GPU rendering."},
+    {"gpu_api", buipy_gpu_api, METH_NOARGS, "Effective API selection; Raster.gpu_api reports the actual device."},
     {"set_slug", buipy_set_slug, METH_O,
      "set_slug(on): GPU text from glyph outlines (Slug) or a glyph atlas. BUI_SLUG=1/0 overrides."},
     {"draw_triangles", buipy_draw_triangles, METH_VARARGS, "draw_triangles([(x, y), ...], [(r, g, b, a), ...]): per-vertex colored triangles."},
@@ -1314,6 +1366,13 @@ PyMODINIT_FUNC PyInit_buipy(void)
   PyObject *m = PyModule_Create(&buipy_module);
   if (!m) {
     return NULL;
+  }
+  const char *names[] = {"GPU_API_DEFAULT", "GPU_API_D3D11", "GPU_API_D3D12", "GPU_API_OPENGL", "GPU_API_VULKAN"};
+  for (int api = BUI_GPU_API_DEFAULT; api <= BUI_GPU_API_VULKAN; api++) {
+    if (PyModule_AddIntConstant(m, names[api], api) < 0) {
+      Py_DECREF(m);
+      return NULL;
+    }
   }
   if (PyModule_AddObjectRef(m, "Raster", (PyObject *)&BuiPyRaster_Type) < 0 ||
       buipy_kit_init(m) < 0 || buipy_video_init(m) < 0 || buipy_anim_init(m) < 0 ||

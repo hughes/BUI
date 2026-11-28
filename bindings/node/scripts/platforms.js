@@ -13,12 +13,12 @@
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
-const { TARGETS, packageName } = require('../platform.js')
+const { TARGETS, packageName, runtimeFile } = require('../platform.js')
+const { table } = require('../features.js')
 
 const root = path.join(__dirname, '..')
 const mainPath = path.join(root, 'package.json')
 const main = JSON.parse(fs.readFileSync(mainPath, 'utf8'))
-const runtime = /^bui-runtime(-\w+)?\./
 const arg = (name) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined
 const version = arg('--version') ?? main.version
 if (process.argv.includes('--main') && version !== main.version) {
@@ -32,7 +32,8 @@ function stage (tag, { os, cpu, libc }) {
   const dir = path.join(root, 'npm', tag)
   fs.rmSync(dir, { recursive: true, force: true })
   fs.mkdirSync(dir, { recursive: true })
-  const files = fs.readdirSync(root).filter((f) => f === addon || (runtime.test(f) && f.includes(`.${tag}`)))
+  const runtimes = new Set(table().runtimes.filter((r) => !r.source_only).map((r) => runtimeFile(r.name, tag)))
+  const files = fs.readdirSync(root).filter((f) => f === addon || runtimes.has(f))
   for (const f of files) fs.copyFileSync(path.join(root, f), path.join(dir, f))
   fs.copyFileSync(path.join(root, '../../LICENSE'), path.join(dir, 'LICENSE'))
   const pkg = {
