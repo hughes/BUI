@@ -4,7 +4,7 @@ sidebarLabel: Blender's widgets
 description: Every drag rule, shortcut and menu trick BUI copies from Blender, so you know exactly what your users' hands will feel.
 section: Concepts
 order: 20
-sources: ["docs/components.md", "CHANGELOG.md", "README.md", "docs/tkinter.md", "kit/intern/kit_core.c", "bindings/imgui/blender/README.md"]
+sources: ["docs/components.md", "CHANGELOG.md", "README.md", "docs/tkinter.md", "kit/intern/kit_core.c", "kit/intern/kit_draw.c", "kit/intern/kit_widgets.c", "bindings/imgui/blender/README.md"]
 ---
 
 Blender's interface is famous for how it *feels*: number fields you scrub without lifting the mouse, math you can type into any number field, menus you can search by typing two letters. BUI gives your app all of it, with no extra code.
@@ -117,6 +117,7 @@ Hover a value (number, slider, checkbox, color …) and use these:
 - **Press, drag, release.** Press a menu button, drag to an item and let go to pick it. A plain click works too.
 - **Hover to switch.** While one menu-bar menu is open, hovering another opens it. Hovering an item with a submenu opens the submenu.
 - **Type to search.** In an open menu, start typing to search every item. The search is Blender's fuzzy string search: "ad cu" finds "Add Cube", typos are forgiven, and your recent picks rank first.
+- **Dropdown spacing.** Native dropdown and popover arrows keep room on the right as you change the UI scale. Natural sizes include the matching space for text and icons.
 - **Pie menus.** A pie menu opens around the pointer. Flick toward an item to pick it.
 
 <ComingSoon feature="Search-as-you-type popups">

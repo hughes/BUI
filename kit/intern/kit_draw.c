@@ -560,7 +560,7 @@ static void shape_preset_trias_from_rect_menu(WidgetTrias *tria, const BKRect *r
   const float centy = rect->ymin + 0.5f * height;
   const float size = 0.4f * height;
   if (width > height * 1.1f) {
-    centx = rect->xmax - 0.32f * height; /* wider buttons: align tighter right */
+    centx = rect->xmax - (0.32f + BK_MENU_EXTRA_PADDING_FACTOR) * height;
   }
   /* Blender 4.x draws the menu indicator as a down chevron at this spot. */
   tria->center[0] = centx;
@@ -881,8 +881,8 @@ void bk_widget_menubut(BKWCol *wcol, BKRect *rect, int state, int corners)
   }
   wtb.draw_emboss = wtb.draw_emboss && !(state & ST_ALIGN_DOWN);
   widgetbase_draw(&wtb, wcol);
-  /* text space, arrows are about 0.6 height of button */
-  rect->xmax -= (6 * bk_rh(rect)) / 10;
+  /* Blender's 0.6-height arrow space, plus the matching native right gutter. */
+  rect->xmax -= (int)((0.6f + BK_MENU_EXTRA_PADDING_FACTOR) * bk_rh(rect));
 }
 
 void bk_widget_optionbut(BKWCol *wcol, BKRect *rect, int state)

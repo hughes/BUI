@@ -105,6 +105,10 @@ int bk_pad(void); /* UI_TEXT_MARGIN_X * widget_unit */
 /* -------------------------------------------------------------------- */
 /* Drawing (kit_draw.c): Blender's widget base, text, icons */
 
+/* Extra native menu-arrow gutter, in widget heights. Drawing, text reservation
+ * and natural widths use the same inset so icons and labels keep their space. */
+#define BK_MENU_EXTRA_PADDING_FACTOR 0.2f
+
 typedef struct BKDraw {
   BuiRaster *r;
   int clip[4]; /* current clip (x0, y0, x1, y1) */

@@ -109,6 +109,10 @@ tree gridview canvas textarea image ramp curve normal histogram custom`.
 Read the header for the full list. It is the reference: every function
 has a one-line comment.
 
+Native dropdowns and popovers reserve a right gutter for their menu indicator.
+The spacing follows `BK_set_scale` and is included in `BK_node_natural`, including
+icon-only dropdowns.
+
 ## Images
 
 `kit/intern/image` decodes images for every binding (Blender's imbuf design:

@@ -1157,6 +1157,8 @@ Blender-widgets build, and every C kit widget.
 - **Several fields at once.** Drag _down_ over a column of number fields to
   collect them, then sideways to change them together. Drag across checkboxes
   (or panel headers) to set them all in one stroke.
+- **Dropdown spacing.** Native dropdown and popover arrows keep a scaled right
+  gutter. Natural widths reserve the matching space for text and icons.
 - **Panels** collapse with Blender's animation; Ctrl+click opens one and
   closes the others; drag the grip to reorder; Shift+click pins one in a
   tabbed sidebar.

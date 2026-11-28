@@ -2902,7 +2902,7 @@ static int dropdown_press(BKNode *n, BKEvent *e)
 static void dropdown_measure(BKNode *n, int *rw, int *rh)
 {
   if (n->flags & NF_ICON_ONLY) {
-    *rw = (int)(1.6f * u());
+    *rw = (int)((1.6f + BK_MENU_EXTRA_PADDING_FACTOR) * u());
     *rh = u();
     return;
   }
@@ -2913,7 +2913,7 @@ static void dropdown_measure(BKNode *n, int *rw, int *rh)
   const float lw = (n->label && n->label[0]) ? bk_text_width(n->label, -1, false) +
                                                    bk_text_width(": ", 2, false) :
                                                0;
-  *rw = (int)(widest + lw + 2.5f * u());
+  *rw = (int)(widest + lw + (2.5f + BK_MENU_EXTRA_PADDING_FACTOR) * u());
   *rh = u();
 }
 
@@ -3275,7 +3275,8 @@ const BKClass bk_cls_swatch = {.name = "swatch", .a11y_role = BK_ROLE_COLOR_WELL
 
 static void popover_measure(BKNode *n, int *rw, int *rh)
 {
-  *rw = BK_MAX((int)bk_content_width(n->text, n->icon, false) + 2 * u(), 2 * u());
+  const int padding = (int)((2.0f + BK_MENU_EXTRA_PADDING_FACTOR) * u());
+  *rw = BK_MAX((int)bk_content_width(n->text, n->icon, false) + padding, padding);
   *rh = u();
 }
 
