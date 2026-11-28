@@ -393,7 +393,8 @@ void BK_frame_grid_weight(BKNode *frame, int column_axis, int index, double weig
  * closes it: a neighbor takes its place.
  *  screen properties: "layout" (string: the arrangement, to save and restore; set it after the
  *                     areas exist: it applies to them in child order), "ops" (string: "all", or
- *                     "resize" for edges only), "transparent" (number: 1 = the host draws what
+ *                     "resize" for edges only, "split-join" for edges plus splits and adjacent
+ *                     joins without docking/swap/windows/maximize/focus), "transparent" (number: 1 = the host draws what
  *                     is inside the regions, the screen only edges and handles; the screen then
  *                     sends BK_EV_CONFIGURE whenever an area or region moved, so the host lays
  *                     its content out again, and leaves the pointer to the host's content)
@@ -405,7 +406,9 @@ void BK_frame_grid_weight(BKNode *frame, int column_axis, int index, double weig
  *                     BK_AREA_CLOSE and BK_AREA_WINDOW themselves (a = their child index), so a
  *                     host that handles events later still knows which.
  *
- * "area" (ScrArea): "editor" (string, which editor it shows: new areas copy it, the host fills
+ * "area" (ScrArea): "key" (host identity string; not saved by the geometry layout), "source_key"
+ * (read-only copied lineage on a split/trim; survives source closure, empty on restore),
+ * "editor" (string, which editor it shows: new areas copy it, the host fills
  * them on BK_AREA_NEW), "full" (string: "", "maximized" or "focus"). An area also works on its
  * own, outside a screen. Its children are regions and one main view: a child is a region when
  * it is an "areaheader" (a header), a "sidebar" (the sidebar) or has the "region" property:
@@ -436,6 +439,28 @@ enum {
 /* Splits `area` at `factor` (0..1, from the left or bottom): the new area (the side past 0.5) or
  * NULL when the area is too small, or when its BK_AREA_NEW handler closed it. */
 BKNode *BK_area_split(BKNode *area, BKScreenAxis axis, float factor);
+/* Pure validation of saved geometry, also used by the "layout" setter. No live screen is
+ * needed. Returns 1 for rectangular, non-overlapping coverage of the saved size, else 0.
+ * On success r_area_count receives the area count; on failure it receives 0 (may be NULL).
+ * Limits: 1 MiB JSON, 1024 areas, 4096 vertices, saved dimensions 2..32768. */
+int BK_screen_layout_validate(const char *layout, int *r_area_count);
+typedef enum { BK_SCREEN_EDIT_SPLIT = 1, BK_SCREEN_EDIT_JOIN } BKScreenEditKind;
+typedef struct BKScreenEdit {
+  BKScreenEditKind kind;
+  BKNode *source, *target; /* requested keep/split source and join target; split target is NULL */
+  int new_count;          /* surviving clones in the final result; ephemeral trims excluded */
+  BKNode *new_sources[32]; /* lineage of each new area, all live original nodes */
+  int removed_count;
+  BKNode *removed[32];    /* original areas absent from the final result */
+} BKScreenEdit;
+typedef int (*BKScreenEditFilter)(void *data, const BKScreenEdit *edit);
+/* Optional synchronous, read-only preflight: return 0 to leave geometry unchanged. Do not
+ * mutate nodes or dispatch input from this callback. `data` is borrowed until replaced or
+ * screen destruction. With a filter, unsupported dock/swap/close/window edits are refused;
+ * screens and results above 32 areas are refused. Defer topology changes from close handlers
+ * until BK_EV_CHANGE. Exact final count = current + new_count - removed_count.
+ * The filter is never a post-edit notification: fill new areas on BK_AREA_NEW as usual. */
+int BK_screen_set_edit_filter(BKNode *screen, BKScreenEditFilter filter, void *data);
 /* `gone` joins into `keep`, neighbors along an edge (trimming what overhangs). 0: not neighbors. */
 int BK_area_join(BKNode *keep, BKNode *gone);
 /* Moves `area` beside `target` (taking `factor` of it) or into its place (BK_DOCK_CENTER). */

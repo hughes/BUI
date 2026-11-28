@@ -211,6 +211,8 @@ typedef struct AZone {
 typedef struct BKArea {
   BKNode *node;
   unsigned id; /* stable for the area's life (moves, resizes, reorders), never reused: saved as "id" */
+  char *key, *source_key; /* host identity and immutable copied split lineage */
+  unsigned source_id; /* internal lineage across unannounced trim clones */
   ScrVert *v1, *v2, *v3, *v4; /* bottom-left, top-left, top-right, bottom-right */
   rcti totrct;
   int winx, winy;
@@ -254,11 +256,16 @@ typedef struct BKRegionRecord {
 enum { SNAP_NONE = 0, SNAP_AREAGRID, SNAP_FRACTION_AND_ADJACENT, SNAP_BIGGER_SMALLER_ONLY };
 
 enum { OP_NONE = 0, OP_MOVE, OP_JOIN, OP_SWAP, OP_WINDOW, OP_SPLIT };
+enum { SCREEN_OPS_ALL = 0, SCREEN_OPS_RESIZE, SCREEN_OPS_SPLIT_JOIN };
 
 typedef struct BKScreen {
   ListBase vertbase, edgebase; /* ScrVert, ScrEdge */
   short state;                 /* SCREENNORMAL ... */
-  bool resize_only;            /* "ops": "resize": only edges move (QSplitter, PanedWindow) */
+  int ops;                    /* all, resize, or split-join (no docking/windows/fullscreen) */
+  BKScreenEditFilter edit_filter;
+  void *edit_filter_data;
+  bool filtering;             /* rejects recursive edits from a read-only preflight */
+  int edit_depth;             /* internal trim splits belong to the checked join */
   bool host_content;           /* "transparent": the host draws the region contents */
   uint64_t geom_sig;           /* host content: the areas' and regions' rects last reported */
   BKNode *active;              /* the area the pointer is in (its outline is brighter) */
@@ -293,6 +300,11 @@ typedef struct BKScreen {
 } BKScreen;
 
 #define SCREEN(n) ((BKScreen *)(n)->ext)
+
+static inline bool screen_full_ops(const BKNode *node)
+{
+  return SCREEN(node)->ops == SCREEN_OPS_ALL && !SCREEN(node)->edit_filter;
+}
 
 extern const BKClass bk_cls_screen, bk_cls_area;
 #define IS_SCREEN(n) ((n) && (n)->cls == &bk_cls_screen)

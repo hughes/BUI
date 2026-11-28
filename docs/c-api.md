@@ -221,6 +221,40 @@ hid or flipped, `BK_EV_MOVE` on a panel dragged to a new place. Region propertie
 `"size"`, `"hidden"`, `"side"`, `"overlap"`, `"resizable"`, `"maxsize"`, `"hotkey"`. Setters
 return 0 for what they refuse. See [Screens, areas and regions](https://bui.preetham.top/docs/concepts/screens/).
 
+
+### Host-controlled split and join
+
+Set a screen's `ops` to `"split-join"` to allow edge resizing, corner splits and adjacent
+joins. All four corners work: drag inward left/right for a vertical divider, up/down for a
+horizontal divider; release commits, Escape/right-click cancels. This policy excludes docking,
+swap, close, new-window/tear-out, maximize and focus through gestures, menus and shortcuts.
+The existing `"all"` default and `"resize"` policy keep their behavior.
+
+For limits tied to host resources, install `BK_screen_set_edit_filter(screen, filter, data)`.
+The synchronous C callback receives `BKScreenEdit` before real geometry changes. BUI runs the
+same split/join operators on a detached screen at commit to account for recursive trimming:
+The `new_count` entries in `new_sources` identify surviving clones' original sources, and
+the `removed_count` entries in `removed` identify every removed original. Exact final area count is current
+count plus `new_count` minus `removed_count`. Return zero to veto the whole edit unchanged.
+The callback is read-only: do not mutate nodes or dispatch input. Filtered screens/results
+are limited to 32 areas, and unsupported dock/swap/close/window operations are refused.
+Defer topology changes from close handlers until `BK_EV_CHANGE`. `data` is borrowed.
+
+Assign each original area a host identity string with `BK_set_str(area, "key", id)`.
+On `BK_AREA_NEW`, its read-only `"source_key"` is a copied string, including through internal
+trim clones; it remains valid after the source closes. Give the new area a fresh `"key"`.
+These host keys are not geometry-layout metadata. Areas created by restoration have no split
+lineage; restoring an existing area preserves its original creation lineage.
+A join can remove more than the requested target; retain host snapshots until the completed
+edit notification when processing close/new events.
+
+`BK_screen_layout_validate(text, &count)` validates without a live screen; the `"layout"`
+setter shares its parser. It checks integer coordinates/indices, ordered rectangular corners,
+saved-size bounds, non-overlap and full coverage of the pixel envelope `0..width-1`,
+`0..height-1`. Invalid input returns zero/count zero before changing the live tree. A valid
+layout can populate an empty screen. Limits are 1 MiB JSON, 1024 areas, 4096 vertices and saved
+dimensions 2..32768. The host validates its own editor/resource limits before restoration.
+
 ## Tray icons, notifications, taskbar progress, recent files
 
 The desktop shell (`BK_tray_*`, `BK_notify`, `BK_window_set_progress`, `BK_shell_add_recent`;

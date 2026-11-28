@@ -18,6 +18,10 @@
 
 #include "screen_intern.h"
 
+static bool screen_edit_preflight(BKNode *screen_node, BKScreenEditKind kind,
+                                  BKNode *source, BKNode *target, eScreenAxis axis, float factor,
+                                  bool close_all_remainders);
+
 int screen_headersize(void)
 {
   /* ED_area_headersize: accommodate widget and padding */
@@ -39,6 +43,12 @@ void screen_window_rect(const BKNode *screen_node, rcti *r_rect)
 
 void screen_changed(BKNode *screen_node)
 {
+  /* BKE_screen_remove_double_scrverts: completed edits must share corner vertices again,
+   * including equal split positions reached from different neighboring areas or a restore. */
+  if (SCREEN(screen_node)->vertbase.first) {
+    screen_remove_double_scrverts(screen_node);
+    screen_remove_double_scredges(SCREEN(screen_node));
+  }
   bk_relayout(screen_node);
   bk_invalidate(screen_node);
   /* The edit holds no area or vertex any more: a handler may edit the screen again (close the
@@ -84,6 +94,10 @@ static BKNode *screen_addarea(BKNode *screen_node, const BKNode *src, ScrVert *v
 {
   BKNode *newa = bk_node_new_cls(&bk_cls_area);
   bk_set_text(&newa->text, src->text);
+  const BKArea *source = AREA(src);
+  bk_set_text(&AREA(newa)->source_key,
+              source->key && source->key[0] ? source->key : source->source_key);
+  AREA(newa)->source_id = source->new_pending && source->source_id ? source->source_id : source->id;
   screen_area_attach(screen_node, newa, v1, v2, v3, v4);
   return newa;
 }
@@ -137,6 +151,10 @@ BKNode *area_split(BKNode *screen_node, BKNode *area_node, const eScreenAxis dir
 
   const short split = screen_geom_find_area_split_point(area, &window_rect, dir_axis, fac);
   if (split == 0) {
+    return NULL;
+  }
+  if (!screen_edit_preflight(screen_node, BK_SCREEN_EDIT_SPLIT, area_node, NULL,
+                             dir_axis, fac, false)) {
     return NULL;
   }
 
@@ -400,6 +418,11 @@ static bool screen_area_join_ex(BKNode *screen_node, BKNode *sa1, BKNode *sa2,
   }
   int offset1, offset2;
   area_getoffsets(AREA(sa1), AREA(sa2), dir, &offset1, &offset2);
+  if (!screen_edit_preflight(screen_node, BK_SCREEN_EDIT_JOIN, sa1, sa2,
+                             SCREEN_AXIS_H, 0.0f, close_all_remainders)) {
+    return false;
+  }
+  SCREEN(screen_node)->edit_depth++;
 
   /* Split Left/Top into new area if overhanging. */
   BKNode *side1 = screen_area_trim(screen_node, (offset1 > 0) ? &sa2 : &sa1, offset1, dir, false);
@@ -421,7 +444,89 @@ static bool screen_area_join_ex(BKNode *screen_node, BKNode *sa1, BKNode *sa2,
   if (SCREEN(screen_node)->active == sa2) {
     SCREEN(screen_node)->active = NULL;
   }
+  SCREEN(screen_node)->edit_depth--;
   return true;
+}
+
+/* Plan with the same Blender operators on a detached screen. A join can recursively close
+ * overhangs, so a parallel hand-written count would miss clones or discarded originals. This
+ * runs once at commit, never on pointer motion, and has no context or host notifications. */
+static bool screen_edit_preflight(BKNode *screen_node, BKScreenEditKind kind,
+                                  BKNode *source, BKNode *target, eScreenAxis axis, float factor,
+                                  bool close_all_remainders)
+{
+  BKScreen *screen = SCREEN(screen_node);
+  if (screen->filtering) {
+    return false;
+  }
+  if (!screen->edit_filter || screen->edit_depth) {
+    return true;
+  }
+  const int count = screen_node->nkids;
+  if (count < 1 || count > 32) {
+    return false;
+  }
+  const char *layout = screen_layout_get(screen_node);
+  BKNode *copy = bk_node_new_cls(&bk_cls_screen);
+  if (!layout || !screen_layout_set(copy, layout)) {
+    BK_node_free(copy);
+    return false;
+  }
+  unsigned ids[32];
+  BKNode *original[32], *copy_source = NULL, *copy_target = NULL;
+  for (int i = 0; i < count; i++) {
+    original[i] = screen_node->kids[i];
+    BKNode *node = copy->kids[i];
+    ids[i] = AREA(node)->id;
+    bk_set_text(&AREA(node)->key, AREA(original[i])->key);
+    bk_set_text(&AREA(node)->source_key, AREA(original[i])->source_key);
+    if (original[i] == source) {
+      copy_source = node;
+    }
+    if (original[i] == target) {
+      copy_target = node;
+    }
+  }
+  bool ok = copy_source &&
+      (kind == BK_SCREEN_EDIT_SPLIT ? area_split(copy, copy_source, axis, factor) != NULL :
+       copy_target && screen_area_join_ex(copy, copy_source, copy_target, close_all_remainders));
+  BKScreenEdit edit = {.kind = kind, .source = source, .target = target};
+  bool present[32] = {false};
+  if (copy->nkids > 32) {
+    ok = false;
+  }
+  for (int i = 0; ok && i < copy->nkids; i++) {
+    const BKArea *area = AREA(copy->kids[i]);
+    int origin = -1;
+    for (int j = 0; j < count; j++) {
+      if (area->id == ids[j]) {
+        present[j] = true;
+        origin = -2;
+        break;
+      }
+      if (area->source_id == ids[j]) {
+        origin = j;
+      }
+    }
+    if (origin >= 0) {
+      edit.new_sources[edit.new_count++] = original[origin];
+    }
+    else if (origin != -2) {
+      ok = false;
+    }
+  }
+  for (int i = 0; ok && i < count; i++) {
+    if (!present[i]) {
+      edit.removed[edit.removed_count++] = original[i];
+    }
+  }
+  BK_node_free(copy);
+  if (ok) {
+    screen->filtering = true;
+    ok = screen->edit_filter(screen->edit_filter_data, &edit) != 0;
+    screen->filtering = false;
+  }
+  return ok;
 }
 
 int screen_area_join(BKNode *screen_node, BKNode *sa1, BKNode *sa2)
@@ -431,7 +536,9 @@ int screen_area_join(BKNode *screen_node, BKNode *sa1, BKNode *sa2)
 
 bool screen_area_close(BKNode *screen_node, BKNode *area_node, BKNode *not_area)
 {
-  if (area_node == NULL) {
+  if (area_node == NULL || ((SCREEN(screen_node)->edit_filter ||
+                             SCREEN(screen_node)->ops == SCREEN_OPS_SPLIT_JOIN) &&
+                            !SCREEN(screen_node)->edit_depth)) {
     return false;
   }
   const BKArea *area = AREA(area_node);
@@ -481,6 +588,9 @@ void area_swapspace(BKNode *screen_node, BKNode *n1, BKNode *n2)
 bool area_docking_apply(BKNode *screen_node, BKNode *sa1, BKNode *sa2,
                         const AreaDockTarget dock_target, const float factor)
 {
+  if (SCREEN(screen_node)->edit_filter || SCREEN(screen_node)->ops == SCREEN_OPS_SPLIT_JOIN) {
+    return false;
+  }
   int offset1, offset2;
   area_getoffsets(AREA(sa1), AREA(sa2), area_getorientation(AREA(sa1), AREA(sa2)), &offset1,
                   &offset2);
@@ -573,6 +683,10 @@ void screen_state_apply(BKNode *screen_node, BKNode *area_node, const short stat
 
 void screen_state_toggle(BKNode *screen_node, BKNode *area_node, const short state)
 {
+  if ((SCREEN(screen_node)->ops == SCREEN_OPS_SPLIT_JOIN || SCREEN(screen_node)->edit_filter) &&
+      !AREA(area_node)->full) {
+    return;
+  }
   screen_state_apply(screen_node, area_node, state);
   screen_changed(screen_node);
 }

@@ -295,10 +295,20 @@ static int screen_set_str(BKNode *n, const char *key, const char *v)
     return screen_layout_set(n, v);
   }
   if (strcmp(key, "ops") == 0) {
-    if (!bk_streq(v, "all") && !bk_streq(v, "resize")) {
+    if (!bk_streq(v, "all") && !bk_streq(v, "resize") && !bk_streq(v, "split-join")) {
       return 0;
     }
-    SCREEN(n)->resize_only = bk_streq(v, "resize");
+    if (bk_streq(v, "split-join")) {
+      SCREEN_AREAS_ITER (n, area) {
+        if (area->full) {
+          screen_state_apply(n, area->node, area->full);
+          break;
+        }
+      }
+    }
+    SCREEN(n)->ops = bk_streq(v, "resize") ? SCREEN_OPS_RESIZE :
+                     bk_streq(v, "split-join") ? SCREEN_OPS_SPLIT_JOIN : SCREEN_OPS_ALL;
+    screen_op_cancel(n);
     screen_changed(n);
     return 1;
   }
@@ -311,7 +321,8 @@ static const char *screen_get_str(BKNode *n, const char *key)
     return screen_layout_get(n);
   }
   if (strcmp(key, "ops") == 0) {
-    return SCREEN(n)->resize_only ? "resize" : "all";
+    return SCREEN(n)->ops == SCREEN_OPS_RESIZE ? "resize" :
+           SCREEN(n)->ops == SCREEN_OPS_SPLIT_JOIN ? "split-join" : "all";
   }
   return NULL;
 }
@@ -359,6 +370,8 @@ static void area_init(BKNode *n)
 static void area_free(BKNode *n)
 {
   area_free_pending_regions(AREA(n));
+  free(AREA(n)->key);
+  free(AREA(n)->source_key);
   free(n->ext);
   n->ext = NULL;
 }
@@ -479,12 +492,20 @@ static BKNode *area_hit(BKNode *n, int x, int y)
 
 static int area_set_str(BKNode *n, const char *key, const char *v)
 {
+  if (strcmp(key, "key") == 0) {
+    bk_set_text(&AREA(n)->key, v);
+    return 1;
+  }
   if (strcmp(key, "editor") == 0) {
     bk_set_text(&n->text, v);
     return 1;
   }
   if (strcmp(key, "full") == 0) {
     BKNode *screen_node = AREA_SCREEN(n);
+    if (screen_node && (SCREEN(screen_node)->ops == SCREEN_OPS_SPLIT_JOIN ||
+                        SCREEN(screen_node)->edit_filter)) {
+      return 0;
+    }
     const short state = bk_streq(v, "maximized") ? SCREENMAXIMIZED :
                         bk_streq(v, "focus")     ? SCREENFULL :
                         (v == NULL || v[0] == '\0') ? SCREENNORMAL :
@@ -505,6 +526,10 @@ static int area_set_str(BKNode *n, const char *key, const char *v)
 
 static const char *area_get_str(BKNode *n, const char *key)
 {
+  if (strcmp(key, "key") == 0 || strcmp(key, "source_key") == 0) {
+    const char *v = strcmp(key, "key") == 0 ? AREA(n)->key : AREA(n)->source_key;
+    return v ? v : "";
+  }
   if (strcmp(key, "editor") == 0) {
     return n->text ? n->text : "";
   }
@@ -756,7 +781,19 @@ static BKNode *api_screen(BKNode *area)
   if (screen_node) {
     screen_ensure_verts(screen_node); /* operations before the first layout */
   }
-  return (screen_node && AREA(area)->v1 && !AREA(area)->closing) ? screen_node : NULL;
+  return (screen_node && !SCREEN(screen_node)->filtering && AREA(area)->v1 &&
+          !AREA(area)->closing) ? screen_node : NULL;
+}
+
+int BK_screen_set_edit_filter(BKNode *screen, BKScreenEditFilter filter, void *data)
+{
+  if (!screen || screen->cls != &bk_cls_screen || SCREEN(screen)->filtering) {
+    return 0;
+  }
+  screen_op_cancel(screen);
+  SCREEN(screen)->edit_filter = filter;
+  SCREEN(screen)->edit_filter_data = data;
+  return 1;
 }
 
 static void api_done(BKNode *screen_node)
@@ -803,7 +840,9 @@ int BK_area_join(BKNode *keep, BKNode *gone)
   {
     return 0;
   }
-  screen_area_join(screen_node, keep, gone);
+  if (!screen_area_join(screen_node, keep, gone)) {
+    return 0;
+  }
   api_done(screen_node);
   return 1;
 }
@@ -826,7 +865,8 @@ int BK_area_dock(BKNode *area, BKNode *target, BKDock where, float factor)
 int BK_area_swap(BKNode *a, BKNode *b)
 {
   BKNode *screen_node = api_screen(a);
-  if (!screen_node || api_screen(b) != screen_node || a == b) {
+  if (!screen_node || api_screen(b) != screen_node || a == b ||
+      SCREEN(screen_node)->edit_filter || SCREEN(screen_node)->ops == SCREEN_OPS_SPLIT_JOIN) {
     return 0;
   }
   area_swapspace(screen_node, a, b);

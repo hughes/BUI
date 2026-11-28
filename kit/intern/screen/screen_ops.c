@@ -509,6 +509,10 @@ static void area_join_update_data(BKNode *screen_node, const BKEvent *e)
   screen->jd.sa2 = area;
   screen->jd.dir = area_getorientation(AREA(screen->jd.sa1), area ? AREA(area) : NULL);
   screen->jd.dock_target = area_docking_target(screen, e, x, y);
+  if (!screen_full_ops(screen_node)) {
+    screen->jd.outside = false;
+    screen->jd.dock_target = DOCK_NONE;
+  }
 }
 
 static int area_join_cursor(const BKScreen *screen)
@@ -546,6 +550,9 @@ static bool is_header_azone_location(BKNode *area_node, int x, int y)
 
 static void area_window_request(BKNode *screen_node, BKNode *area_node)
 {
+  if (!screen_full_ops(screen_node)) {
+    return;
+  }
   for (int i = 0; i < screen_node->nkids; i++) {
     if (screen_node->kids[i] == area_node) {
       bk_emit(area_node, BK_EV_AREA, NULL, i, BK_AREA_WINDOW);
@@ -561,6 +568,9 @@ static void area_join_apply(BKNode *screen_node, int x, int y)
   BKScreen *screen = SCREEN(screen_node);
   BKNode *sa1 = screen->jd.sa1, *sa2 = screen->jd.sa2;
   if (screen->jd.outside) {
+    if (!screen_full_ops(screen_node)) {
+      return;
+    }
     /* Break out into a new window: the host opens it, the area leaves this screen. */
     area_window_request(screen_node, sa1);
     screen_area_close(screen_node, sa1, NULL);
@@ -582,13 +592,21 @@ static void area_join_apply(BKNode *screen_node, int x, int y)
           area_swapspace(screen_node, sa1, newa);
         }
       }
+      else {
+        return;
+      }
     }
   }
   else if (sa1 && sa2 && screen->jd.dock_target != DOCK_NONE) {
-    area_docking_apply(screen_node, sa1, sa2, screen->jd.dock_target, screen->jd.factor);
+    if (!screen_full_ops(screen_node) ||
+        !area_docking_apply(screen_node, sa1, sa2, screen->jd.dock_target, screen->jd.factor)) {
+      return;
+    }
   }
   else if (sa1 && sa2 && screen->jd.dir != SCREEN_DIR_NONE) {
-    screen_area_join(screen_node, sa1, sa2);
+    if (!screen_area_join(screen_node, sa1, sa2)) {
+      return;
+    }
   }
   else {
     return;
@@ -617,10 +635,13 @@ int screen_op_press(BKNode *screen_node, BKEvent *e)
   int x, y;
   event_space(screen_node, e, &x, &y);
   screen->op = OP_NONE;
-  if (!screen->resize_only && screen->state == SCREENNORMAL) {
+  if (screen->ops != SCREEN_OPS_RESIZE && screen->state == SCREENNORMAL) {
     SCREEN_AREAS_ITER (screen_node, area) {
       const AZone *az = area_actionzone_find_xy(area, x, y);
       if (az && az->type == AZONE_AREA) {
+        if (!screen_full_ops(screen_node) && corner_modifier(e)) {
+          return 1; /* consume disabled swap/window gestures without moving an edge */
+        }
         memset(&screen->jd, 0, sizeof(screen->jd));
         screen->jd.sa1 = area->node;
         screen->jd.start_x = x;
@@ -688,7 +709,7 @@ int screen_op_release(BKNode *screen_node, BKEvent *e)
       area_join_apply(screen_node, x, y);
       break;
     case OP_SWAP:
-      if (screen->jd.sa2 && screen->jd.sa1 != screen->jd.sa2) {
+      if (screen_full_ops(screen_node) && screen->jd.sa2 && screen->jd.sa1 != screen->jd.sa2) {
         area_swapspace(screen_node, screen->jd.sa1, screen->jd.sa2);
         screen_changed(screen_node);
       }
@@ -875,12 +896,18 @@ static void menu_join_b(void *data)
 static void menu_swap(void *data)
 {
   BKNode *screen_node = (BKNode *)data;
+  if (!screen_full_ops(screen_node)) {
+    return;
+  }
   area_swapspace(screen_node, SCREEN(screen_node)->menu_sa1, SCREEN(screen_node)->menu_sa2);
   screen_changed(screen_node);
 }
 static void menu_merge_edge(void *data)
 {
   BKNode *screen_node = (BKNode *)data;
+  if (!screen_full_ops(screen_node)) {
+    return;
+  }
   BKScreen *screen = SCREEN(screen_node);
   ScrEdge *edge = screen_edge_at(screen_node, screen->menu_x, screen->menu_y);
   if (edge) {
@@ -895,7 +922,7 @@ int screen_context_items(BKNode *screen_node, BKMenuSpec *items, int max)
 {
   BKScreen *screen = SCREEN(screen_node);
   BKContext *ctx = bk_ctx(screen_node);
-  if (!ctx || screen->resize_only || screen->state != SCREENNORMAL || max < 9) {
+  if (!ctx || screen->ops == SCREEN_OPS_RESIZE || screen->state != SCREENNORMAL || max < 9) {
     return 0;
   }
   int x, y;
@@ -928,9 +955,11 @@ int screen_context_items(BKNode *screen_node, BKMenuSpec *items, int max)
       SEP();
     }
     /* Swap just needs two areas. */
-    ITEM("Swap Areas", "AREA_SWAP", menu_swap);
+    if (screen_full_ops(screen_node)) {
+      ITEM("Swap Areas", "AREA_SWAP", menu_swap);
+    }
   }
-  if (screen_geom_edge_can_extend(screen, edge)) {
+  if (screen_full_ops(screen_node) && screen_geom_edge_can_extend(screen, edge)) {
     SEP();
     ITEM("Merge Edge", "", menu_merge_edge);
   }
@@ -1028,7 +1057,7 @@ static bool area_can_close(BKNode *area_node)
 static int area_menu_items(BKNode *area_node, BKMenuSpec *items, int n, bool touch)
 {
   BKNode *screen_node = AREA_SCREEN(area_node);
-  if (!screen_node || SCREEN(screen_node)->resize_only) {
+  if (!screen_node || SCREEN(screen_node)->ops == SCREEN_OPS_RESIZE) {
     return n;
   }
   const BKArea *area = AREA(area_node);
@@ -1041,6 +1070,9 @@ static int area_menu_items(BKNode *area_node, BKMenuSpec *items, int n, bool tou
     ITEM("Horizontal Split", "SPLIT_HORIZONTAL", menu_area_split_h);
     ITEM("Vertical Split", "SPLIT_VERTICAL", menu_area_split_v);
     SEP();
+  }
+  if (!screen_full_ops(screen_node)) {
+    return n;
   }
   if (!area->full) {
     ITEM(touch ? "Move/Join/Dock Area" : "Move/Split Area", "AREA_DOCK", menu_area_move);
@@ -1295,7 +1327,7 @@ int area_cursor_at(BKNode *area_node, int wxp, int wyp)
 int area_key(BKNode *area_node, BKEvent *e)
 {
   BKNode *screen_node = AREA_SCREEN(area_node);
-  if (screen_node && !SCREEN(screen_node)->resize_only && bk_keysym_is(e->keysym, "space") &&
+  if (screen_node && screen_full_ops(screen_node) && bk_keysym_is(e->keysym, "space") &&
       EV_CTRL(e) && !EV_SHIFT(e))
   {
     /* SCREEN_OT_screen_full_area: Ctrl+Space maximizes, Ctrl+Alt+Space is focus mode */

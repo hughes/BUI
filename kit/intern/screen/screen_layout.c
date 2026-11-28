@@ -125,8 +125,10 @@ const char *screen_layout_get(BKNode *screen_node)
 {
   BKScreen *screen = SCREEN(screen_node);
   Buf b = {0};
-  buf_printf(&b, "{\"bui_screen\": 1, \"size\": [%d, %d], \"verts\": [", screen_node->w,
-             screen_node->h);
+  rcti rect;
+  screen_window_rect(screen_node, &rect);
+  buf_printf(&b, "{\"bui_screen\": 1, \"size\": [%d, %d], \"verts\": [", rect.xmax,
+             rect.ymax);
   int count = 0;
   for (ScrVert *v = (ScrVert *)screen->vertbase.first; v; v = v->next) {
     v->newv = NULL;
@@ -235,29 +237,53 @@ static int json_len(const BKJson *arr)
 
 /* Every area's corners name saved vertices and make a rectangle; validated before anything
  * changes (errors at the boundary). */
-static bool layout_valid(const BKJson *verts, const BKJson *areas)
+static bool layout_valid(const BKJson *root, int *r_count)
 {
+  const BKJson *verts = bk_json_get(root, "verts"), *areas = bk_json_get(root, "areas");
+  const BKJson *size = bk_json_get(root, "size");
   const int nverts = json_len(verts), nareas = json_len(areas);
-  if (nverts < 4 || nareas < 1) {
+  const BKJson *version = bk_json_get(root, "bui_screen");
+  if (!root || root->type != BK_JSON_OBJECT || !version || version->type != BK_JSON_NUMBER ||
+      version->number != 1.0 ||
+      json_int(bk_json_get(root, "bui_screen"), 0) != 1 || nverts < 4 || nverts > 4096 ||
+      nareas < 1 || nareas > 1024 || json_len(size) != 2) {
     return false;
   }
+  const BKJson *sw = json_at(size, 0), *sh = json_at(size, 1);
+  if (!sw || !sh || sw->type != BK_JSON_NUMBER || sh->type != BK_JSON_NUMBER ||
+      sw->number < 2 || sh->number < 2 || sw->number > SHRT_MAX + 1.0 ||
+      sh->number > SHRT_MAX + 1.0 || sw->number != floor(sw->number) ||
+      sh->number != floor(sh->number)) {
+    return false;
+  }
+  const int w = (int)sw->number - 1, h = (int)sh->number - 1;
   for (int i = 0; i < nverts; i++) {
     const BKJson *v = json_at(verts, i);
-    if (json_len(v) != 2 || !json_coord_ok(json_at(v, 0)) || !json_coord_ok(json_at(v, 1))) {
+    if (json_len(v) != 2 || !json_coord_ok(json_at(v, 0)) || !json_coord_ok(json_at(v, 1)) ||
+        json_at(v, 0)->number < 0 || json_at(v, 0)->number > w ||
+        json_at(v, 1)->number < 0 || json_at(v, 1)->number > h) {
       return false;
     }
   }
+  rcti *rects = calloc((size_t)nareas, sizeof(*rects));
+  if (!rects) {
+    return false;
+  }
+  bool valid = false;
+  int64_t covered = 0;
   for (int i = 0; i < nareas; i++) {
     const BKJson *a = json_at(areas, i);
     const BKJson *vs = bk_json_get(a, "v");
     if (json_len(vs) != 4) {
-      return false;
+      goto done;
     }
     int x[4], y[4];
     for (int k = 0; k < 4; k++) {
       const int idx = json_int(json_at(vs, k), -1);
-      if (idx < 0 || idx >= nverts) {
-        return false;
+      const BKJson *index = json_at(vs, k);
+      if (!index || index->type != BK_JSON_NUMBER || index->number != floor(index->number) ||
+          idx < 0 || idx >= nverts) {
+        goto done;
       }
       x[k] = json_int(json_at(json_at(verts, idx), 0), 0);
       y[k] = json_int(json_at(json_at(verts, idx), 1), 0);
@@ -266,10 +292,49 @@ static bool layout_valid(const BKJson *verts, const BKJson *areas)
     if (x[0] != x[1] || x[2] != x[3] || y[0] != y[3] || y[1] != y[2] || x[0] >= x[3] ||
         y[0] >= y[1])
     {
-      return false;
+      goto done;
     }
+    BLI_rcti_init(&rects[i], x[0], x[3], y[0], y[1]);
+    for (int j = 0; j < i; j++) {
+      if (BK_MAX(rects[i].xmin, rects[j].xmin) < BK_MIN(rects[i].xmax, rects[j].xmax) &&
+          BK_MAX(rects[i].ymin, rects[j].ymin) < BK_MIN(rects[i].ymax, rects[j].ymax)) {
+        goto done;
+      }
+    }
+    covered += (int64_t)(x[3] - x[0]) * (y[1] - y[0]);
   }
-  return true;
+  valid = covered == (int64_t)w * h;
+  if (valid && r_count) {
+    *r_count = nareas;
+  }
+done:
+  free(rects);
+  return valid;
+}
+
+static BKJson *layout_parse(const char *text, int *r_count)
+{
+  if (r_count) {
+    *r_count = 0;
+  }
+  if (!text || strlen(text) > 1024 * 1024) {
+    return NULL;
+  }
+  char err[128];
+  BKJson *root = bk_json_parse(text, strlen(text), err, sizeof(err));
+  if (!layout_valid(root, r_count)) {
+    bk_json_free(root);
+    return NULL;
+  }
+  return root;
+}
+
+int BK_screen_layout_validate(const char *text, int *r_area_count)
+{
+  BKJson *root = layout_parse(text, r_area_count);
+  const int valid = root != NULL;
+  bk_json_free(root);
+  return valid;
 }
 
 static void region_record_apply(BKNode *node, const BKRegionRecord *rec)
@@ -362,11 +427,13 @@ static void region_from_json(BKNode *area_node, const BKJson *r)
 
 int screen_layout_set(BKNode *screen_node, const char *text)
 {
-  char err[128];
-  BKJson *root = text ? bk_json_parse(text, strlen(text), err, sizeof(err)) : NULL;
+  if (SCREEN(screen_node)->filtering) {
+    return 0;
+  }
+  BKJson *root = layout_parse(text, NULL);
   const BKJson *verts = bk_json_get(root, "verts");
   const BKJson *areas = bk_json_get(root, "areas");
-  if (!root || json_int(bk_json_get(root, "bui_screen"), 0) != 1 || !layout_valid(verts, areas)) {
+  if (!root) {
     bk_json_free(root);
     return 0;
   }
@@ -442,7 +509,8 @@ int screen_layout_set(BKNode *screen_node, const char *text)
   screen->state = SCREENNORMAL;
   for (int i = 0; i < nareas; i++) {
     const int full = json_int(bk_json_get(json_at(areas, i), "full"), 0);
-    if (full == SCREENMAXIMIZED || full == SCREENFULL) {
+    if (screen->ops != SCREEN_OPS_SPLIT_JOIN &&
+        (full == SCREENMAXIMIZED || full == SCREENFULL)) {
       screen_state_apply(screen_node, screen_node->kids[i], (short)full);
       break;
     }

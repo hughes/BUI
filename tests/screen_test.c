@@ -46,6 +46,9 @@ static int g_chain_closed[3];
  * the screen lacks. By the host: the handler removes the next area (BK_node_remove) instead. */
 static BKNode *g_chain_render;
 static bool g_chain_dangling, g_chain_by_host;
+static bool g_track_keys;
+static char g_source_keys[32][80];
+static int g_source_count;
 
 static void request(void *data)
 {
@@ -56,6 +59,10 @@ static void emit(void *data, BKNode *node, int kind, void *ref, double a, double
 {
   (void)data, (void)ref;
   if (kind == BK_EV_AREA) {
+    if (b == BK_AREA_NEW && g_track_keys && g_source_count < 32) {
+      const char *key = BK_get_str(BK_node_child(node, (int)a), "source_key");
+      snprintf(g_source_keys[g_source_count++], 80, "%s", key ? key : "");
+    }
     g_new += b == BK_AREA_NEW;
     if (b == BK_AREA_NEW && g_close_new) {
       g_close_new = false;
@@ -346,6 +353,242 @@ static void test_header_lifetime(void)
     BK_node_free(replacement);
     BK_node_free(root);
   }
+}
+
+
+typedef struct EditPolicyTest {
+  int calls, new_count, removed_count;
+  bool allow;
+  char lineage[32][80];
+} EditPolicyTest;
+
+static int edit_policy(void *data, const BKScreenEdit *edit)
+{
+  EditPolicyTest *policy = data;
+  policy->calls++;
+  policy->new_count = edit->new_count;
+  policy->removed_count = edit->removed_count;
+  CHECK(edit->source != NULL);
+  for (int i = 0; i < edit->new_count; i++) {
+    snprintf(policy->lineage[i], 80, "%s", BK_get_str(edit->new_sources[i], "key"));
+  }
+  /* A preflight cannot recursively mutate the live topology. */
+  CHECK(BK_area_split(edit->source, BK_AXIS_H, 0.5f) == NULL);
+  return policy->allow;
+}
+
+static char *saved_copy(BKNode *screen)
+{
+  const char *saved = BK_get_str(screen, "layout");
+  char *copy = malloc(strlen(saved) + 1);
+  strcpy(copy, saved);
+  return copy;
+}
+
+static void test_split_join_policy(void)
+{
+  /* Every native corner, with both split axes, retains source identity. No edit before release. */
+  for (int corner = 0; corner < 4; corner++) {
+    for (int axis = 0; axis < 2; axis++) {
+      BKNode *area;
+      BKNode *screen = test_screen(&area);
+      CHECK(BK_set_str(screen, "ops", "split-join"));
+      CHECK(strcmp(BK_get_str(screen, "ops"), "split-join") == 0);
+      CHECK(BK_set_str(area, "key", "viewport-main"));
+      const bool right = corner & 1, bottom = corner & 2;
+      const int x = right ? W - 3 : 3, y = bottom ? H - 3 : 3;
+      const int dx = (right ? -1 : 1) * (axis == 0 ? 150 : 10);
+      const int dy = (bottom ? -1 : 1) * (axis == 0 ? 10 : 150);
+      BK_motion(g_ctx, x, y, 0);
+      BK_press(g_ctx, x, y, 0);
+      BK_motion(g_ctx, x + dx / 2, y + dy / 2, 0);
+      BK_motion(g_ctx, x + dx, y + dy, 0);
+      render();
+      CHECK(BK_node_child_count(screen) == 1);
+      BK_release(g_ctx, x + dx, y + dy, 0);
+      CHECK(BK_node_child_count(screen) == 2);
+      BKNode *made = BK_node_child(screen, 1);
+      CHECK(strcmp(BK_get_str(made, "source_key"), "viewport-main") == 0);
+      CHECK(strcmp(BK_get_str(made, "key"), "") == 0);
+      CHECK(!BK_set_str(made, "source_key", "forged"));
+      int rr[4];
+      rect_of(made, rr);
+      CHECK(axis == 0 ? rr[2] < W / 2 : rr[3] < H / 2);
+      free_screen(screen);
+    }
+  }
+  /* Escape, RMB, pointer loss, outside release, Shift tear-out and Ctrl swap all leave one area. */
+  for (int action = 0; action < 6; action++) {
+    BKNode *area;
+    BKNode *screen = test_screen(&area);
+    CHECK(BK_set_str(screen, "ops", "split-join"));
+    const int mods = action == 4 ? BK_SHIFT : action == 5 ? BK_CTRL : 0;
+    const int windows = g_window;
+    BK_motion(g_ctx, 3, H - 3, mods);
+    BK_press(g_ctx, 3, H - 3, mods);
+    BK_motion(g_ctx, 80, H - 13, mods);
+    BK_motion(g_ctx, 150, H - 13, mods);
+    if (action == 0) BK_key(g_ctx, "", "Escape", 0);
+    if (action == 1) BK_context_menu(g_ctx, 150, H - 13, 0);
+    if (action == 2) BK_cancel(g_ctx, 0);
+    BK_release(g_ctx, action == 3 ? -100 : 150, H - 13, mods);
+    CHECK(BK_node_child_count(screen) == 1 && g_window == windows);
+    CHECK(BK_popup_count(g_ctx) == 0);
+    BK_motion(g_ctx, W / 2, H / 2, 0);
+    BK_key(g_ctx, "", "space", BK_CTRL);
+    BK_key(g_ctx, "", "space", BK_CTRL | BK_ALT);
+    CHECK(strcmp(BK_get_str(area, "full"), "") == 0);
+    CHECK(!BK_set_str(area, "full", "maximized"));
+    free_screen(screen);
+  }
+  /* Neighbor join is allowed; deeper docking and nonadjacent/modified routes are not. */
+  for (int action = 0; action < 4; action++) {
+    BKNode *left;
+    BKNode *screen = test_screen(&left);
+    BKNode *right = BK_area_split(left, BK_AXIS_V, 0.6f);
+    CHECK(right != NULL);
+    CHECK(BK_set_str(screen, "ops", "split-join"));
+    int r[4]; rect_of(left, r);
+    const int x = r[0] + r[2] - 3;
+    BK_motion(g_ctx, x + 4, H / 2, 0);
+    BK_context_menu(g_ctx, x + 4, H / 2, 0);
+    CHECK(BK_popup_count(g_ctx) == 1);
+    BKNode *menu = BK_popup(g_ctx, 0);
+    for (int i = 0; i < BK_menu_row_count(menu); i++) {
+      const char *label = BK_menu_row_text(menu, i);
+      CHECK(!strstr(label, "Swap") && !strstr(label, "Window") &&
+            !strstr(label, "Maximize") && !strstr(label, "Focus") &&
+            !strstr(label, "Close") && !strstr(label, "Merge Edge"));
+    }
+    BK_key(g_ctx, "", "Escape", 0);
+    const int target = action == 0 ? x + 20 : W * 4 / 5;
+    const int mods = action == 2 ? BK_CTRL : action == 3 ? BK_SHIFT : 0;
+    const int windows = g_window;
+    drag(x, H - 3, target, action == 0 ? H - 13 : H / 2, mods);
+    if (BK_node_child_count(screen) != (action == 0 ? 1 : 2)) {
+      printf("split-join gesture action %d: count %d, x %d target %d\n", action,
+             BK_node_child_count(screen), x, target);
+    }
+    CHECK(BK_node_child_count(screen) == (action == 0 ? 1 : 2));
+    CHECK(g_window == windows);
+    if (action != 0) {
+      CHECK(!BK_area_swap(left, right));
+      CHECK(!BK_area_dock(left, right, BK_DOCK_CENTER, 0.5f));
+      CHECK(!BK_area_close(right));
+    }
+    free_screen(screen);
+  }
+  /* A filter sees exact final topology of T-junction joins; veto is wholly atomic. */
+  for (int keep_right = 0; keep_right < 2; keep_right++) {
+    BKNode *left;
+    BKNode *screen = test_screen(&left);
+    BK_set_str(left, "key", "left");
+    BKNode *right = BK_area_split(left, BK_AXIS_V, 0.5f);
+    BK_set_str(right, "key", "right");
+    BKNode *top = BK_area_split(left, BK_AXIS_H, 0.75f);
+    BK_set_str(top, "key", "top");
+    EditPolicyTest policy = {0};
+    CHECK(BK_screen_set_edit_filter(screen, edit_policy, &policy));
+    char *before = saved_copy(screen);
+    const int changes = g_changes, news = g_new, closes = g_close;
+    CHECK(!BK_area_join(keep_right ? right : left, keep_right ? left : right));
+    CHECK(policy.calls == 1);
+    CHECK(strcmp(before, BK_get_str(screen, "layout")) == 0);
+    CHECK(g_changes == changes && g_new == news && g_close == closes);
+    policy.allow = true;
+    g_track_keys = true; g_source_count = 0;
+    CHECK(BK_area_join(keep_right ? right : left, keep_right ? left : right));
+    g_track_keys = false;
+    CHECK(policy.calls == 2);
+    CHECK(BK_node_child_count(screen) == 3 + policy.new_count - policy.removed_count);
+    CHECK(g_source_count == policy.new_count);
+    for (int i = 0; i < g_source_count; i++) {
+      CHECK(strcmp(g_source_keys[i], policy.lineage[i]) == 0);
+    }
+    CHECK(keep_right ? policy.new_count == 0 : policy.new_count == 1);
+    CHECK(BK_screen_layout_validate(BK_get_str(screen, "layout"), NULL));
+    free(before);
+    free_screen(screen);
+  }
+  {
+    BKNode *area;
+    BKNode *screen = test_screen(&area);
+    BKNode *other = BK_area_split(area, BK_AXIS_V, 0.6f);
+    CHECK(other != NULL);
+    int r[4]; rect_of(area, r);
+    const int x = r[0] + r[2] - 3;
+    char *before = saved_copy(screen);
+    BK_motion(g_ctx, x, H - 3, BK_CTRL);
+    BK_press(g_ctx, x, H - 3, BK_CTRL);
+    BK_motion(g_ctx, W * 4 / 5, H / 2, BK_CTRL);
+    EditPolicyTest policy = {.allow = true};
+    CHECK(BK_screen_set_edit_filter(screen, edit_policy, &policy));
+    BK_release(g_ctx, W * 4 / 5, H / 2, BK_CTRL);
+    CHECK(policy.calls == 0 && strcmp(before, BK_get_str(screen, "layout")) == 0);
+    free(before);
+    free_screen(screen);
+  }
+  {
+    BKNode *area;
+    BKNode *screen = test_screen(&area);
+    BK_set_str(area, "key", "original");
+    EditPolicyTest policy = {0};
+    BK_screen_set_edit_filter(screen, edit_policy, &policy);
+    char *before = saved_copy(screen);
+    BK_motion(g_ctx, 3, H - 3, 0);
+    BK_press(g_ctx, 3, H - 3, 0);
+    BK_motion(g_ctx, 80, H - 13, 0);
+    BK_motion(g_ctx, 150, H - 13, 0);
+    render();
+    CHECK(policy.calls == 0 && BK_node_child_count(screen) == 1);
+    BK_release(g_ctx, 150, H - 13, 0);
+    CHECK(policy.calls == 1 && BK_node_child_count(screen) == 1);
+    CHECK(strcmp(before, BK_get_str(screen, "layout")) == 0);
+    CHECK(BK_area_split(area, BK_AXIS_V, 0.5f) == NULL);
+    CHECK(policy.calls == 2 && policy.new_count == 1 && policy.removed_count == 0);
+    CHECK(strcmp(before, BK_get_str(screen, "layout")) == 0);
+    policy.allow = true;
+    BKNode *made = BK_area_split(area, BK_AXIS_V, 0.5f);
+    CHECK(made != NULL && policy.calls == 3);
+    CHECK(strcmp(BK_get_str(made, "source_key"), "original") == 0);
+    BK_set_str(area, "key", "changed");
+    CHECK(strcmp(BK_get_str(made, "source_key"), "original") == 0);
+    CHECK(!BK_area_dock(area, made, BK_DOCK_CENTER, 0.5f));
+    CHECK(!BK_area_swap(area, made));
+    CHECK(!BK_area_close(made));
+    free(before);
+    free_screen(screen);
+  }
+}
+
+static void test_layout_validation(void)
+{
+  const char *valid = "{\"bui_screen\":1,\"size\":[800,600],"
+      "\"verts\":[[0,0],[0,599],[799,599],[799,0]],\"areas\":[{\"v\":[0,1,2,3]}]}";
+  int count = -1;
+  CHECK(BK_screen_layout_validate(valid, &count) && count == 1);
+  const char *invalid[] = {
+    "{\"bui_screen\":1,\"size\":[800,600],\"verts\":[[0,0],[0,599],[799,599],[799,0]],\"areas\":[{\"v\":[0,1.5,2,3]}]}",
+    "{\"bui_screen\":1,\"size\":[801,600],\"verts\":[[0,0],[0,599],[799,599],[799,0]],\"areas\":[{\"v\":[0,1,2,3]}]}",
+    "{\"bui_screen\":1,\"size\":[800,600],\"verts\":[[0,0],[0,599],[799,599],[799,0]],\"areas\":[{\"v\":[0,1,2,3]},{\"v\":[0,1,2,3]}]}",
+    "{\"bui_screen\":1.2,\"size\":[800,600],\"verts\":[[0,0],[0,599],[799,599],[799,0]],\"areas\":[{\"v\":[0,1,2,3]}]}",
+    "{\"bui_screen\":1,\"size\":[0,600],\"verts\":[],\"areas\":[]}", NULL
+  };
+  BKNode *area;
+  BKNode *screen = test_screen(&area);
+  char *before = saved_copy(screen);
+  for (int i = 0; i < (int)(sizeof(invalid) / sizeof(*invalid)); i++) {
+    count = -1;
+    CHECK(!BK_screen_layout_validate(invalid[i], &count) && count == 0);
+    CHECK(!BK_set_str(screen, "layout", invalid[i]));
+    CHECK(strcmp(before, BK_get_str(screen, "layout")) == 0);
+  }
+  BKNode *empty = BK_node_new("screen");
+  CHECK(BK_set_str(empty, "layout", valid));
+  CHECK(BK_node_child_count(empty) == 1);
+  BK_node_free(empty);
+  free(before);
+  free_screen(screen);
 }
 
 int main(void)
@@ -1036,6 +1279,8 @@ int main(void)
     BK_context_free(sc);
     BK_node_free(col);
   }
+  test_split_join_policy();
+  test_layout_validation();
   BUI_raster_free(g_r);
   if (!g_fail) {
     printf("screen_test: ok\n");

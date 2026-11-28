@@ -520,7 +520,7 @@ static void area_azone_init(BKNode *screen_node, BKArea *area)
 {
   area->nazones = 0;
   if (!screen_node || SCREEN(screen_node)->state != SCREENNORMAL ||
-      SCREEN(screen_node)->resize_only)
+      SCREEN(screen_node)->ops == SCREEN_OPS_RESIZE)
   {
     return;
   }
