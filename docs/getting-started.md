@@ -31,7 +31,7 @@ cmake --build build
 | `BUI_BUILD_PYTHON_BINDINGS` | `ON` | Build the `buipy` CPython extension. It is skipped with a message if the Python dev files are missing. |
 | `BUI_BUILD_LUA_BINDINGS` | `OFF` | The Lua 5.4 host (`bui-lua` and the `bui` module). Lua is fetched at configure time when the system has no Lua 5.4. |
 | `BUI_BUILD_TESTS` | `ON` | C test executables and the ctest suites |
-| `BUI_BUILD_EXAMPLES` | `OFF` | C examples (`bui_kit_hello`, `bui_svg_demo`, the site screenshot programs) |
+| `BUI_BUILD_EXAMPLES` | `OFF` | C examples (`bui_kit_hello`, `bui_svg_demo`, the site screenshot programs; `bui_vulkan_host` when Vulkan is enabled) |
 | `BUI_BUILD_UI` | `OFF` | Compile Blender's original `ui/` sources as well (not needed for the kit) |
 | `BUI_BUILD_QT_BACKEND` | `OFF` | The C++ Qt/QPainter render-sink backend (needs Qt 5/6 Widgets) |
 | `BUI_BUILD_IMGUI` | `ON` when a C++ compiler is present | Dear ImGui on BUI (`bui::imgui`), its C API (`bui_cimgui`), demo and test |
@@ -54,14 +54,15 @@ batching, atlases and widget shaders. Build with the Vulkan SDK (`VULKAN_SDK`
 set), including `glslc` and shaderc headers:
 
 ```sh
-cmake -S . -B build-vulkan -DBUI_GPU_VULKAN=ON
+cmake -S . -B build-vulkan -DCMAKE_BUILD_TYPE=Release -DBUI_GPU_VULKAN=ON
 cmake --build build-vulkan --config Release
 ```
 
 Run with `BUI_GPU=1` and `BUI_GPU_API=vulkan`, or call
 `BUI_gpu_set_api(BUI_GPU_API_VULKAN)` before creating a GPU raster.
-The environment variable works from every binding; no Rust enum variant or
-`bui build --gpu vulkan` option is provided yet.
+The environment variable works from any binding linked to that Vulkan-enabled
+native kit. It does not enable Vulkan in a kit built without the backend.
+No Cargo feature, Rust enum variant or `bui build --gpu vulkan` option is provided yet.
 
 The backend loads the Vulkan loader at run time. If it cannot create a device,
 the raster stays on the CPU; `BUI_GPU_DEBUG=1` reports why. Effects additionally
@@ -71,11 +72,35 @@ Native transparent windows need a surface that supports premultiplied alpha;
 otherwise they use the CPU. Offscreen alpha rendering is supported. Linux Vulkan
 is not implemented. C/C++ hosts can [borrow a Vulkan device and sampled image views](vulkan-host.md)
 through `GPU_vulkan.h`, recording native kit drawing in their own command buffers.
+Use one graphics queue, submit every recorded BUI frame once in recording order,
+and wait for a slot's BUI and host sampling work before reusing it. If you discard
+a recording containing BUI commands, drain submitted work and release and reattach
+the raster before continuing. The [hosting guide](vulkan-host.md) specifies imported
+image-view formats, layouts, filtering and lifetime requirements.
+
+Build the standalone C hosting example with `BUI_BUILD_EXAMPLES=ON`:
+
+```sh
+cmake -S . -B build-vulkan -DCMAKE_BUILD_TYPE=Release -DBUI_GPU_VULKAN=ON -DBUI_BUILD_EXAMPLES=ON
+cmake --build build-vulkan --config Release --target bui_vulkan_host
+```
+
+Run `build-vulkan/examples/bui_vulkan_host.exe` (under `examples/Release/` with a
+multi-configuration generator). It draws controls over an imported scene image
+on the host's device, uses three frame slots, resizes, and composites into UNORM
+and sRGB targets. It writes `vulkan-host-unorm.ppm` and `vulkan-host-srgb.ppm` in
+the current directory; an optional output-prefix argument changes both names.
+This example uses shaders compiled at build time and needs no `shaderc_shared.dll`.
 
 Run `ctest --test-dir build-vulkan -C Release -R vulkan --output-on-failure`.
 These tests require `VK_LAYER_KHRONOS_validation`, enable core, thread-safety
 and synchronization checks, and fail on any Vulkan warning or error.
 `BUI_GPU_DEBUG=2` enables the same validation messages in an application.
+The Vulkan test variants require a Vulkan device; CPU fallback fails the run.
+The `vulkan.yml` workflow has hosted MSVC and MinGW compile checks and non-device
+tests. Its optional manual validation job needs a self-hosted Windows runner
+labeled `vulkan` with a driver and validation layer. Hosted compile checks do not
+establish hardware execution results.
 
 ## 2. Use it from Python
 

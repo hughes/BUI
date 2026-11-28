@@ -27,6 +27,7 @@ typedef struct BuiVulkanImage {
 } BuiVulkanImage;
 
 typedef struct BuiVulkanTexture {
+  /* Same device; sampled, single-sample 2D color view with float-compatible format. */
   VkImageView view;
   VkImageLayout layout; /* SHADER_READ_ONLY_OPTIMAL or GENERAL; the host maintains it */
   int width, height;
@@ -37,8 +38,12 @@ typedef struct BuiVulkanTexture {
  * supplied handles and their synchronization. No queue is submitted or waited by BUI. */
 int BUI_raster_vulkan_attach(BuiRaster *r, const BuiVulkanContext *context);
 /* Outside a render pass, after the host has waited for this slot's previous work. The supplied
- * command buffer is already recording on queue_family. Do all raster/kit drawing before end.
- * Initialization uploads are recorded on the first begin. Slots are in [0, frame_count). */
+ * primary command buffer is already recording on queue_family. Do all raster/kit drawing before
+ * end. Submit every completed frame exactly once, in recording order, to the same graphics queue;
+ * slots do not make the persistent target/atlases independent between queues. Initialization
+ * uploads are recorded on the first begin. Slots are in [0, frame_count).
+ * Recording cannot be rolled back: if a buffer containing BUI commands is abandoned, discard all
+ * unsubmitted BUI buffers, finish submitted uses, then release and reattach before drawing again. */
 int BUI_raster_vulkan_begin(BuiRaster *r, VkCommandBuffer command, uint32_t frame_slot);
 /* Flushes the UI, ends its render passes and leaves its persistent BGRA8_UNORM image readable.
  * The image holds premultiplied, display-encoded colors. Decode RGB when presenting to an sRGB
@@ -47,9 +52,13 @@ int BUI_raster_vulkan_begin(BuiRaster *r, VkCommandBuffer command, uint32_t fram
 int BUI_raster_vulkan_end(BuiRaster *r, BuiVulkanImage *image);
 /* A read-only view on the attached device, with no CPU copy. Draw with BUI_raster_mesh and free
  * with BUI_texture_free. Update replaces the view/size in paint order; the host keeps old views
- * alive until their submitted uses complete. Imports belong to this raster and become invalid
- * on its release. Other rasters cannot sample them. The active output view cannot be imported;
- * the host must also prevent other views of that same image from aliasing the active output. */
+ * and their declared readable layouts alive until their submitted uses complete. The image needs
+ * SAMPLED usage and a format supporting sampled-image access (linear filtering too unless the mesh
+ * uses BUI_MESH_NEAREST; effects always use linear filtering). Dimensions describe the view's base
+ * mip. Integer, depth/stencil, array and multisampled views are unsupported. Imports belong to this
+ * raster and become invalid on its release. Other rasters cannot sample them. The active output
+ * view cannot be imported; the host must also prevent other views of that same image from aliasing
+ * the active output. */
 int BUI_texture_vulkan_import(BuiRaster *r, const BuiVulkanTexture *texture);
 int BUI_texture_vulkan_update(int id, const BuiVulkanTexture *texture);
 /* Release with BUI_raster_gpu_release (or BUI_raster_free), after the host has finished ALL work

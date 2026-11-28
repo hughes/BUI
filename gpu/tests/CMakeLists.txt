@@ -35,6 +35,9 @@ endif()
 
 # An explicit Vulkan run requires that backend; unavailable devices and fallback are failures.
 if(WIN32 AND BUI_GPU AND BUI_GPU_VULKAN)
+  add_executable(bui_vulkan_header test_vulkan_header.c)
+  target_link_libraries(bui_vulkan_header PRIVATE bui::gpu)
+  add_test(NAME vulkan_header COMMAND bui_vulkan_header)
   set(_vulkan_tests)
   foreach(t gpu_parity raster_alpha gpu_effect)
     add_test(NAME ${t}_vulkan COMMAND bui_${t})
@@ -59,6 +62,11 @@ if(WIN32 AND BUI_GPU AND BUI_GPU_VULKAN)
     add_test(NAME ${t}_vulkan COMMAND $<TARGET_FILE:${t}>)
     list(APPEND _vulkan_tests ${t}_vulkan)
   endforeach()
+  if(BUI_BUILD_EXAMPLES)
+    add_test(NAME vulkan_host_example
+      COMMAND $<TARGET_FILE:bui_vulkan_host> "${CMAKE_CURRENT_BINARY_DIR}/vulkan-host-example")
+    list(APPEND _vulkan_tests vulkan_host_example)
+  endif()
   set(_validation "${CMAKE_CURRENT_BINARY_DIR}/validation")
   file(MAKE_DIRECTORY "${_validation}")
   file(WRITE "${_validation}/vk_layer_settings.txt"

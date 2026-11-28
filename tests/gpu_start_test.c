@@ -41,10 +41,19 @@ static int offscreen_start(void)
   }
   const int pending = BUI_raster_gpu_pending(r);
   const int gpu = BUI_raster_is_gpu(r);
+  const BuiGpuApi api = BUI_raster_gpu_api(r);
   BUI_raster_free(r);
   if (!pending && !gpu) {
     return SKIP; /* no GPU device on this machine */
   }
+#ifdef _WIN32
+  if (gpu && api != BUI_gpu_api()) {
+    fprintf(stderr, "GPU start: asked for API %d, got %d\n", (int)BUI_gpu_api(), (int)api);
+    return FAIL;
+  }
+#else
+  (void)api;
+#endif
   printf("offscreen: pending at start %d, switched %d, pending at end %d, after about %d ms\n",
          was_pending, switched, pending, polls * 5);
   return was_pending && switched && gpu && !pending ? PASS : FAIL;
@@ -150,6 +159,11 @@ int main(void)
 #endif
   const int display = BK_window_supported();
   const int offscreen = offscreen_start();
+  const int require_gpu = BUI_gpu_api() == BUI_GPU_API_VULKAN;
+  if (require_gpu && (offscreen != PASS || !display)) {
+    fprintf(stderr, "GPU start: the requested Vulkan device and display are required\n");
+    return FAIL;
+  }
   const int results[] = {
       offscreen,
       offscreen == PASS && display ? idle_window_switch() : SKIP,
