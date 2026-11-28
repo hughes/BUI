@@ -7,8 +7,10 @@
 #include <stdio.h>
 
 #include "BUI_kit.h"
+#include "GPU_raster.h"
 
 static int g_ticks = 0;
+static int g_require_gpu = 0;
 
 static void on_timer(void *data, BKWindow *win, int id)
 {
@@ -17,7 +19,8 @@ static void on_timer(void *data, BKWindow *win, int id)
   /* some input through the same path the window uses */
   BK_motion(ctx, 100, 100, 0);
   BK_wheel(ctx, 200, 150, 1, 0);
-  if (g_ticks < 5) {
+  /* Explicit Vulkan runs must observe the asynchronous switch, even on a software driver. */
+  if (g_ticks < 5 || (g_require_gpu && !BK_window_gpu(win) && g_ticks < 500)) {
     BK_window_timer(win, 50);
   }
   else {
@@ -27,9 +30,10 @@ static void on_timer(void *data, BKWindow *win, int id)
 
 int main(void)
 {
+  g_require_gpu = BUI_gpu_api() == BUI_GPU_API_VULKAN;
   if (!BK_window_supported()) {
-    printf("no display: skipped\n");
-    return 77;
+    printf("no display: %s\n", g_require_gpu ? "Vulkan test failed" : "skipped");
+    return g_require_gpu ? 1 : 77;
   }
   BKNode *ed = BK_node_new("nodeeditor");
   for (int i = 0; i < 2; i++) {
@@ -56,9 +60,13 @@ int main(void)
   const int frames = BK_window_frames(win);
   int w, h;
   BK_window_get_size(win, &w, &h);
-  printf("frames %d ticks %d size %dx%d gpu %d\n", frames, g_ticks, w, h, BK_window_gpu(win));
+  const int gpu = BK_window_gpu(win);
+  printf("frames %d ticks %d size %dx%d gpu %d\n", frames, g_ticks, w, h, gpu);
+  if (g_require_gpu && !gpu) {
+    fprintf(stderr, "window smoke: the requested Vulkan device did not become active\n");
+  }
   BK_window_free(win);
   BK_context_free(ctx);
   BK_node_free(ed);
-  return frames > 0 && g_ticks >= 5 ? 0 : 1;
+  return frames > 0 && g_ticks >= 5 && (!g_require_gpu || gpu) ? 0 : 1;
 }

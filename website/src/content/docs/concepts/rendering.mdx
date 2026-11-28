@@ -5,7 +5,7 @@ description: BUI draws on the CPU by default and on the GPU when you ask. Both d
 section: Concepts
 order: 30
 languages: ["python", "rust", "javascript", "c"]
-sources: ["docs/getting-started.md", "ARCHITECTURE.md", "README.md", "CHANGELOG.md", "gpu/include/GPU_raster.h", "gpu/intern/gpu_raster.c", "gpu/intern/gpu_d3d11.c", "gpu/intern/gpu_d3d11.h", "gpu/intern/gpu_gl.c", "gpu/CMakeLists.txt", "kit/intern/kit_frame.c", "bindings/python/bui/__init__.py", "bindings/rust/bench/README.md"]
+sources: ["docs/getting-started.md", "ARCHITECTURE.md", "README.md", "CHANGELOG.md", "gpu/include/GPU_raster.h", "gpu/intern/gpu_raster.c", "gpu/intern/gpu_d3d11.c", "gpu/intern/gpu_d3d11.h", "gpu/intern/gpu_vulkan.c", "gpu/intern/gpu_gl.c", "gpu/CMakeLists.txt", "kit/intern/kit_frame.c", "bindings/python/bui/__init__.py", "bindings/rust/bench/README.md"]
 ---
 
 BUI has two renderers, and they draw **the same pixels**. The CPU one is the default, needs nothing from your graphics card and uses the least memory. The GPU one takes the drawing off the CPU, which pays off on big, busy windows. Switching is one line, or one environment variable.
@@ -92,7 +92,7 @@ The **GPU renderer** uses Direct3D 11 on Windows (`gpu_d3d11.c`), or Direct3D 12
 - **Damage still counts.** Frames render into a persistent target, so only damaged regions are redrawn. On Windows, presentation uses a flip-model swap chain with dirty rectangles, so the system compositor only recomposes what changed.
 - **No waiting at startup.** The device is created on a worker thread, on both backends. The first frames are drawn on the CPU and the switch happens a few frames in. A lost device falls back to the CPU.
 - **No GL needed to build.** On Linux, `libGL`, `libEGL` and `libX11` are loaded when first used, never linked. Windows get a GLX context on the same X11 connection as the window; offscreen rendering (tests, screenshots) uses EGL, then a GLX pbuffer.
-- **No shader compiler needed.** The Direct3D shaders (`gpu/shaders/bui_ui.hlsl`) ship as precompiled bytecode, and the OpenGL side carries its GLSL translation in the source.
+- **No runtime compiler for widgets.** The Direct3D shaders (`gpu/shaders/bui_ui.hlsl`) ship as precompiled bytecode, and the OpenGL side carries its GLSL translation in the source. Vulkan source builds compile the same HLSL to SPIR-V; only user effects need a runtime compiler.
 
 **Textured meshes** are the one primitive that isn't a shape: indexed triangles with texture coordinates and colors. Dear ImGui draws everything this way. Both renderers support them, so ImGui runs on either.
 

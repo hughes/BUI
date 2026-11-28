@@ -58,7 +58,10 @@ if(BUI_GPU_VULKAN AND BUI_GPU)
   target_sources(bui_gpu PRIVATE intern/gpu_vulkan.c ${_vk_shaders})
   target_compile_definitions(bui_gpu PRIVATE BUI_GPU_VULKAN=1)
   target_include_directories(bui_gpu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
-                             "${BUI_SHADERC_INCLUDE_DIR}" ${Vulkan_INCLUDE_DIRS})
+                             "${BUI_SHADERC_INCLUDE_DIR}")
+  # GPU_vulkan.h is public. Export headers without linking the Vulkan loader: ordinary
+  # CPU/D3D applications must still start on machines where no Vulkan runtime is installed.
+  target_include_directories(bui_gpu SYSTEM PUBLIC ${Vulkan_INCLUDE_DIRS})
 endif()
 if(NOT MSVC)
   target_link_libraries(bui_gpu PRIVATE m)
