@@ -7,6 +7,7 @@ All notable changes to **blenderui** (BUI). The format follows
 ## [Unreleased]
 
 ### Fixed
+- Replacing, clearing or freeing a context header now drops references to its nodes, including undo, focus and popups, while preserving the body and its history.
 - `BK_configure` now lays out pending tree changes at an unchanged window size, so rebuilt nodes have current geometry before rendering. Its return value still reports only a window-size change.
 
 ### Added

@@ -79,6 +79,8 @@ This is the path for the full widget kit. The kit draws a frame into a **raster*
 
 If you need a node's rectangle before drawing, call `BK_configure(ctx, width, height)` after changing the tree. It lays out pending changes even when the window size is unchanged, so `BK_node_rect` returns current geometry. Its return value reports only a window-size change.
 
+A fixed top bar set with `BK_context_set_header` remains yours to free. Replacing, clearing or freeing it removes its focus, popups and undo history while keeping the body and its history. Assigning the same header preserves its state.
+
 The pixel layout is byte-compatible with a Win32 32-bpp DIB and Qt's `QImage::Format_RGB32`, so on those you can blit it with no conversion.
 
 **A GPU instead of pixels:** if your host is a Win32 or X11 window, `BUI_raster_gpu_attach(raster, handle, wait)` switches the raster to BUI's GPU renderer (Direct3D 11 or OpenGL 3.3) with the same API, clip and damage rules. With a `NULL` handle it renders off-screen and `BUI_raster_pixels` reads the frame back.

@@ -1595,7 +1595,8 @@ The kit's concepts: **nodes** made by type name (`frame`, `slider`, `button`,
 Tk's **geometry managers** (pack, grid, place) in C, a **context** that owns
 input, popups, focus and undo, a **host** that receives events, and
 **windows**. A `custom` node draws and handles input itself; Dear ImGui runs
-on BUI that way. Guide: [docs/c-api.md](docs/c-api.md).
+on BUI that way. Replacing or freeing a fixed context header clears its input
+state and undo history while preserving the body. Guide: [docs/c-api.md](docs/c-api.md).
 
 To embed BUI in your own renderer, render the kit into a `BuiRaster` and blit
 it (as `bui.qt.BuiCanvas` does inside Qt). Call `BK_configure(ctx, w, h)` before

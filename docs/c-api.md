@@ -12,6 +12,11 @@ add_subdirectory(BUI)
 target_link_libraries(myapp PRIVATE bui::kit)
 ```
 
+A fixed top bar set with `BK_context_set_header` remains caller-owned. Replacing
+or clearing it forgets its focus, popups and undo history before it can be freed;
+freeing an attached header does the same. The body and its history remain intact.
+Assigning the same header preserves its state.
+
 ## Hello from C
 
 `examples/kit_hello.c` (`cmake --build build --target bui_kit_hello`, with
