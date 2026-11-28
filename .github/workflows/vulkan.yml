@@ -1,0 +1,108 @@
+# Vulkan is opt-in. Hosted runners compile both Windows toolchains; hardware validation
+# is an explicit maintainer dispatch on a Windows runner with a Vulkan driver and SDK.
+name: vulkan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      hardware_tests:
+        description: Run validation on the self-hosted Windows Vulkan runner
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vulkan-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Vulkan source build (${{ matrix.compiler }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [msvc, mingw]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vulkan SDK
+        uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
+        with:
+          version: 1.4.313.1
+          cache: true
+      - name: MSYS2 (MinGW)
+        if: matrix.compiler == 'mingw'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - name: Configure (MSVC)
+        if: matrix.compiler == 'msvc'
+        run: >
+          cmake -S . -B build-vulkan -A x64
+          -DBUI_GPU_VULKAN=ON -DBUI_BUILD_EXAMPLES=ON
+          -DBUI_BUILD_PYTHON_BINDINGS=OFF
+      - name: Configure (MinGW)
+        if: matrix.compiler == 'mingw'
+        shell: msys2 {0}
+        run: |
+          cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
+          cmake -S . -B build-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+            -DBUI_GPU_VULKAN=ON -DBUI_BUILD_EXAMPLES=ON \
+            -DBUI_BUILD_PYTHON_BINDINGS=OFF
+      - name: Build
+        run: cmake --build build-vulkan --config Release --parallel 4
+      # No Vulkan device is promised by windows-latest. These checks need no driver.
+      # The existing ci.yml continues to build/test with the backend OFF on every OS.
+      - name: Header and backend-selection checks
+        run: >
+          ctest --test-dir build-vulkan -C Release -R "^(vulkan_header|gpu_choice)$"
+          --output-on-failure --output-junit compile-checks.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vulkan-build-${{ matrix.compiler }}
+          path: |
+            build-vulkan/compile-checks.xml
+            build-vulkan/Testing/Temporary/LastTest.log
+            build-vulkan/CMakeCache.txt
+
+  hardware:
+    name: Vulkan validation (Windows driver)
+    if: github.event_name == 'workflow_dispatch' && inputs.hardware_tests
+    runs-on: [self-hosted, Windows, X64, vulkan]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # This runner supplies VULKAN_SDK, glslc, shaderc and the validation layer.
+      - name: Configure
+        run: >
+          cmake -S . -B build-vulkan-hardware -A x64
+          -DBUI_GPU_VULKAN=ON -DBUI_BUILD_EXAMPLES=ON
+          -DBUI_BUILD_PYTHON_BINDINGS=OFF
+      - name: Build
+        run: cmake --build build-vulkan-hardware --config Release --parallel 4
+      - name: Device and layer identity
+        run: |
+          git rev-parse HEAD
+          vulkaninfo --summary
+      - name: Strict Vulkan validation
+        run: >
+          ctest --test-dir build-vulkan-hardware -C Release -R vulkan
+          --parallel 1 --output-on-failure --output-junit vulkan-tests.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vulkan-hardware-validation
+          path: |
+            build-vulkan-hardware/vulkan-tests.xml
+            build-vulkan-hardware/Testing/Temporary/LastTest.log
+            build-vulkan-hardware/CMakeCache.txt

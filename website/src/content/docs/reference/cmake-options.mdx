@@ -23,7 +23,8 @@ Options are cached in the build folder. To change one later, configure again wit
 | Option | Default | What it does |
 | --- | --- | --- |
 | `BUI_BUILD_TESTS` | `ON` | Builds the C test programs and registers every suite with `ctest`, including the native-window smoke test (skipped without a display). |
-| `BUI_BUILD_EXAMPLES` | `OFF` | Builds the C examples: `bui_kit_hello` (`examples/kit_hello.c`, a slider and a button in a native window) and `bui_svg_demo`. |
+| `BUI_BUILD_EXAMPLES` | `OFF` | Builds the C examples: `bui_kit_hello` (`examples/kit_hello.c`, a slider and a button in a native window) and `bui_svg_demo`; with Vulkan enabled, also `bui_vulkan_host`. |
+| `BUI_GPU_VULKAN` | `OFF` | Builds the experimental Windows Vulkan 1.1 renderer when `BUI_GPU` is on. Requires the Vulkan SDK, `glslc` and shaderc headers. Vulkan tests also need `shaderc_shared.dll`. See [GPU backends](../../concepts/gpu-backends/#experimental-vulkan-windows) for runtime selection and limits. This source-build option has no Cargo feature yet. |
 | `BUI_BUILD_PYTHON_BINDINGS` | `ON` | Builds the `buipy` CPython extension, and the Dear ImGui extension when ImGui is built too. Skipped, with a message, if CMake can't find Python's development files. |
 | `BUI_BUILD_LUA_BINDINGS` | `OFF` | Builds the Lua 5.4 host: the `bui-lua` executable and the `bui.so` / `bui.dll` module, with its `bui_lua_*` tests. Without a system Lua 5.4, CMake downloads Lua at configure time. |
 | `BUI_BUILD_IMGUI` | `ON` when a C++ compiler and `bindings/imgui` are present | Builds Dear ImGui on BUI (`bui::imgui`), its C API (`bui_cimgui`), the ImGui demo and its test. |

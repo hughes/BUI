@@ -279,8 +279,78 @@ static void test_configure_pending_layout(void)
   BK_node_free(test.root);
 }
 
+static void test_header_lifetime(void)
+{
+  /* Replacing, clearing or freeing a header forgets its input state and history,
+   * while the body and its undo history stay in the context. No drawing is needed. */
+  for (int mode = 0; mode < 3; mode++) {
+    BKNode *root = BK_node_new("column");
+    BKNode *body = BK_node_new("checkbox");
+    BK_node_add(root, body, -1);
+    BKNode *header = BK_node_new("row");
+    BKNode *choice = BK_node_new("dropdown");
+    const char *items[] = {"First", "Second"};
+    BK_set_strs(choice, "items", items, 2);
+    BK_node_add(header, choice, -1);
+    BKNode *entry = BK_node_new("text");
+    BK_node_add(header, entry, -1);
+    BKContext *ctx = BK_context_new(root);
+    BK_context_set_header(ctx, header);
+    BK_configure(ctx, W, H);
+    int r[4];
+    BK_node_rect(body, r);
+    BK_press(ctx, r[0] + r[2] / 2, r[1] + r[3] / 2, BK_BUTTON1);
+    BK_release(ctx, r[0] + r[2] / 2, r[1] + r[3] / 2, 0);
+    CHECK(BK_get_num(body, "value") == 1 && BK_undo_depth(ctx, NULL) == 1);
+
+    BK_node_rect(choice, r);
+    BK_motion(ctx, r[0] + r[2] / 2, r[1] + r[3] / 2, 0);
+    BK_key(ctx, "", "Return", 0);
+    BK_key(ctx, "", "Down", 0);
+    BK_key(ctx, "", "Return", 0);
+    CHECK(BK_get_num(choice, "value") == 1 && BK_undo_depth(ctx, NULL) == 2);
+    BK_key(ctx, "", "Return", 0);
+    CHECK(BK_popup_count(ctx) == 1);
+    BK_focus_node(ctx, entry);
+    BK_context_set_header(ctx, header); /* assigning the same header is not a detach */
+    CHECK(BK_focus(ctx) == entry && BK_popup_count(ctx) == 1 && BK_undo_depth(ctx, NULL) == 2);
+
+    BKNode *replacement = mode == 1 ? BK_node_new("row") : NULL;
+    if (mode == 2) {
+      BK_node_free(header);
+    }
+    else {
+      BK_context_set_header(ctx, replacement);
+    }
+    CHECK(BK_context_root(ctx) == root);
+    CHECK(BK_focus(ctx) == NULL && BK_popup_count(ctx) == 0);
+    int redo = -1;
+    CHECK(BK_undo_depth(ctx, &redo) == 1 && redo == 0);
+    /* On an unfixed library, report dangling references before freeing their nodes. */
+    if (g_fail) {
+      BK_context_free(ctx);
+      if (mode != 2) {
+        BK_node_free(header);
+      }
+      BK_node_free(replacement);
+      BK_node_free(root);
+      return;
+    }
+    if (mode != 2) {
+      BK_node_free(header);
+    }
+    CHECK(BK_undo(ctx) && BK_get_num(body, "value") == 0);
+    CHECK(BK_redo(ctx) && BK_get_num(body, "value") == 1);
+    BK_set_num(body, "enabled", 0); /* scans history after the old header was freed */
+    BK_context_free(ctx);
+    BK_node_free(replacement);
+    BK_node_free(root);
+  }
+}
+
 int main(void)
 {
+  test_header_lifetime();
   test_configure_pending_layout(); /* no raster, window or render is needed */
   BKNode *screen = BK_node_new("screen");
   BKNode *a0 = BK_node_new("area");

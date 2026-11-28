@@ -859,7 +859,9 @@ void BK_set_animations(int enabled); /* also animated images (off: reduced motio
 BKContext *BK_context_new(BKNode *root);
 void BK_context_free(BKContext *ctx);
 void BK_context_set_host(BKContext *ctx, const BKHost *host);
-void BK_context_set_header(BKContext *ctx, BKNode *header); /* fixed top bar */
+/* Fixed top bar (not owned). Replacing, clearing or freeing it forgets its input state and
+ * undo history. Assigning the same header preserves that state. */
+void BK_context_set_header(BKContext *ctx, BKNode *header);
 BKNode *BK_context_root(BKContext *ctx);
 
 /* Render into `r` (w x h). Redraws only damaged regions unless `full`.

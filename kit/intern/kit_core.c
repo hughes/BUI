@@ -271,6 +271,9 @@ void BK_node_free(BKNode *n)
   if (n->parent) {
     node_detach(n);
   }
+  if (n->ctx_root && n->ctx_root->header == n) {
+    BK_context_set_header(n->ctx_root, NULL);
+  }
   if (n->ctx_root) {
     n->ctx_root->root = NULL;
   }
@@ -1915,7 +1918,11 @@ void BK_context_set_host(BKContext *ctx, const BKHost *host)
 
 void BK_context_set_header(BKContext *ctx, BKNode *header)
 {
+  if (ctx->header == header) {
+    return;
+  }
   if (ctx->header) {
+    bk_forget(ctx, ctx->header);
     ctx->header->ctx_root = NULL;
   }
   ctx->header = header;

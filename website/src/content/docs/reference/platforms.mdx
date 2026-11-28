@@ -3,7 +3,7 @@ title: Platforms
 description: What runs where. The full matrix of operating systems, languages, renderers and packages, with notes and requirements for Windows, Linux and macOS.
 section: Reference
 order: 30
-sources: ["README.md", "docs/getting-started.md", "docs/publishing.md", "docs/javascript.md", "pyproject.toml", ".github/workflows/wheels.yml", "kit/CMakeLists.txt", "gpu/CMakeLists.txt", "bindings/node/package.json", "bindings/rust/Cargo.toml", "CONTRIBUTING.md", "CHANGELOG.md"]
+sources: ["README.md", "docs/getting-started.md", "docs/publishing.md", "docs/javascript.md", "pyproject.toml", ".github/workflows/wheels.yml", ".github/workflows/vulkan.yml", "kit/CMakeLists.txt", "gpu/CMakeLists.txt", "bindings/node/package.json", "bindings/rust/Cargo.toml", "CONTRIBUTING.md", "CHANGELOG.md"]
 ---
 
 BUI runs on Windows, Linux and macOS. Windows and Linux are fully supported; macOS works with a few honest caveats. Here's the whole picture, so you can tell in one glance whether your setup is covered.
@@ -33,7 +33,7 @@ BUI runs on Windows, Linux and macOS. Windows and Linux are fully supported; mac
 - **JavaScript:** the npm packages ship a prebuilt addon and the `bui-runtime` for **Windows x64**.
 - **Video:** Media Foundation, loaded at run time (Windows "N" editions without the Media Feature Pack start normally and report no video). H.264 always; HEVC, VP9 and AV1 with Microsoft's Store extensions. Tested on Windows 11 (Ryzen 7 5800U, Radeon graphics).
 
-Experimental Windows Vulkan 1.1 is available with `-DBUI_GPU_VULKAN=ON` in a source build. It needs the Vulkan SDK, `glslc` and shaderc headers. See [GPU backends](../../concepts/gpu-backends/#experimental-vulkan-windows) for selection and runtime limits.
+Experimental Windows Vulkan 1.1 is available with `-DBUI_GPU_VULKAN=ON` in a source build (off by default). It needs the Vulkan SDK, `glslc` and shaderc headers. Hosted CI compiles it on MSVC and MinGW; runtime validation needs a Vulkan-capable local or self-hosted Windows machine. See [GPU backends](../../concepts/gpu-backends/#experimental-vulkan-windows) for selection, hosting and runtime limits.
 
 ## Linux
 
