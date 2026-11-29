@@ -5,7 +5,7 @@ description: Get BUI for Python, Rust, JavaScript, C or Dear ImGui. Most people 
 section: Start here
 order: 20
 languages: ["python", "rust", "javascript", "c", "imgui"]
-sources: ["README.md", "docs/getting-started.md", "docs/rust.md", "docs/javascript.md", "docs/imgui.md", "docs/c-api.md", "pyproject.toml"]
+sources: ["README.md", "docs/getting-started.md", "docs/rust.md", "docs/javascript.md", "docs/imgui.md", "docs/c-api.md", "pyproject.toml", "docs/bazel.md", ".bazelversion"]
 ---
 
 The quickest way in is [the `bui` command](/docs/start/bui-command): one line installs it, and `bui new my-app` makes a project in any of the languages below. It checks the language's tools first and installs the newest BUI once you say yes; if a tool is still missing (or you pass `--no-install`) it writes the project without installing, and `bui doctor` finishes the install later.
@@ -113,6 +113,11 @@ npm run build      # builds the native addon in release mode
 
 </Tab>
 <Tab label="C">
+
+For a Windows/MSVC engine, the [native Bazel profile](../../reference/bazel/)
+builds the kit directly without CMake, Ninja or MSYS. It includes GPU rendering,
+FreeType and animation, with Vulkan as an opt-in configuration; bindings and
+optional codecs are outside that profile.
 
 Build from source with CMake. You need **CMake 3.20 or newer** and a **C11 / C++20 compiler** (MSVC, GCC or MinGW-w64, or Clang). On Linux, also the X11 headers.
 

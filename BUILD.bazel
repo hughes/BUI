@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+load("@rules_cc//cc:defs.bzl", "cc_test")
+load("//bazel:libraries.bzl", "define_bui_libraries")
+load("//bazel:gpu.bzl", "define_bui_gpu")
+load("//bazel:gpu_tests.bzl", "define_bui_gpu_tests")
+
+package(default_visibility = ["//visibility:public"])
+
+config_setting(name = "vulkan_enabled", define_values = {"bui_vulkan": "true"})
+
+define_bui_libraries()
+define_bui_gpu()
+define_bui_gpu_tests()
+
+alias(name = "bui", actual = ":bui_kit")
+
+_TEST_COPTS = select({
+    "@platforms//os:windows": ["/std:c11", "/utf-8", "/D_USE_MATH_DEFINES", "/D_CRT_SECURE_NO_WARNINGS"],
+    "//conditions:default": [],
+})
+
+[
+    cc_test(
+        name = name + "_test",
+        srcs = ["tests/" + name + "_test.c"],
+        copts = _TEST_COPTS,
+        deps = [":bui"],
+        env = {"BUI_GPU": "0"},
+        target_compatible_with = ["@platforms//os:windows"],
+    )
+    for name in ["ime", "touch", "theme", "damage", "theme_file", "screen", "vector", "anim"]
+]
+
+cc_test(
+    name = "gpu_choice_test",
+    srcs = ["gpu/tests/test_gpu_choice.c"],
+    copts = _TEST_COPTS,
+    deps = [":bui_gpu"],
+    env = {"BUI_GPU": "0"},
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+cc_test(
+    name = "core_test",
+    srcs = ["core/tests/test_core.c"],
+    copts = _TEST_COPTS + ["/J"],
+    deps = [":bui_core"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+cc_test(
+    name = "version_test",
+    srcs = ["tests/version_test.c"],
+    copts = _TEST_COPTS,
+    deps = [":bui", ":bui_api"],
+    env = {"BUI_GPU": "0"},
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+test_suite(name = "cpu_tests", tests = [
+    ":core_test", ":version_test",
+    ":vulkan_validation_runner_test",
+    ":ime_test", ":touch_test", ":theme_test", ":damage_test", ":theme_file_test",
+    ":screen_test", ":vector_test", ":anim_test", ":gpu_choice_test",
+])

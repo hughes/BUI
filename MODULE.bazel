@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+module(name = "bui", version = "0.6.0")
+
+bazel_dep(name = "rules_cc", version = "0.2.14")
+bazel_dep(name = "platforms", version = "0.0.10")
+
+bui_tools = use_extension("//bazel:vulkan_sdk.bzl", "bui_tools")
+use_repo(bui_tools, "vulkan_sdk")

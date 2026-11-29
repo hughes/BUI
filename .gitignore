@@ -27,3 +27,7 @@ CMakeFiles/
 
 # web-platform-tests checkout (tools/wpt_fetch.py)
 /.wpt/
+
+# Native Bazel outputs and generated dependency lock
+/bazel-*
+/MODULE.bazel.lock

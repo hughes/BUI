@@ -1,0 +1,82 @@
+---
+title: Native Bazel builds
+description: Build the Windows engine profile directly with Bazel, with optional Vulkan and headless software tests.
+section: Reference
+order: 25
+status: preview
+languages: ["c", "cpp"]
+badges: ["Windows only"]
+sources: ["docs/bazel.md", ".bazelversion", ".bazelrc", "MODULE.bazel", "BUILD.bazel", "bazel/libraries.bzl", "bazel/gpu.bzl", "bazel/shaders.bzl", "bazel/vulkan_sdk.bzl", "bazel/gpu_tests.bzl", "bazel/vulkan_test_runner.cpp", "CMakeLists.txt"]
+---
+
+Build BUI's C kit directly with Bazel for a Windows engine. This profile includes
+the GPU renderer, FreeType text and animation. It does not invoke CMake, Ninja
+or MSYS; the existing CMake and language-specific builds remain available.
+
+## Build and test
+
+Install Bazelisk and MSVC's C++ build tools with the Windows SDK. Bazelisk reads
+the pinned Bazel 7.4.1 from `.bazelversion`. Run from the repository root:
+
+```sh
+bazelisk build //:bui --config=dbg
+bazelisk test //:cpu_tests --config=dbg
+```
+
+The default library includes the Windows Direct3D renderer and needs no Vulkan
+SDK. The tests set `BUI_GPU=0` and exercise software drawing and input without
+opening a window. They do not certify GPU rendering or presentation.
+
+## Add Vulkan support
+
+Set `VULKAN_SDK` to a Windows Vulkan SDK containing `glslc`, Vulkan and shaderc
+headers. Then build:
+
+```sh
+bazelisk build //:bui --config=dbg --config=vulkan
+```
+
+Bazel compiles the shared HLSL shaders through the SDK's `glslc`. This enables
+the experimental Windows Vulkan 1.1 backend; select it at run time with
+`BUI_GPU=1` and `BUI_GPU_API=vulkan`, or through the C API. A device that cannot
+start can still fall back to software. GPU effects also need
+`shaderc_shared.dll` beside the application.
+
+Use `--config=opt` instead of `--config=dbg` for an optimized build. See the
+[repository guide](https://github.com/hughes/BUI/blob/vulkan/docs/bazel.md)
+for explicit SDK paths and embedding the targets in a Bazel host.
+
+## Profile limits
+
+The native targets use a fixed engine profile. Optional image decoders, video,
+audio playback, shell integration, accessibility and the file browser are off.
+Blender's SVG icons still render through NanoSVG. Hosts can still supply raw
+textures and imported Vulkan image views.
+
+Language bindings, Dear ImGui and examples are outside this profile. The staged
+`ui/` C++ implementation stays headers-only. Use the existing CMake or binding
+build when you need a different feature set or another platform; CMake options
+and `features.json` do not configure these Bazel targets.
+
+## Next steps
+
+<CardGrid>
+  <Card title="Embed the kit" href="docs/c/embedding/" icon="layers">Forward input and draw controls inside your own host.</Card>
+  <Card title="Runtime settings" href="docs/reference/environment-variables/" icon="terminal">Select a renderer and inspect why device creation failed.</Card>
+</CardGrid>
+
+
+## Vulkan device tests
+
+With the Windows SDK and a Vulkan driver installed:
+
+```sh
+bazelisk test //:vulkan_tests --config=dbg --config=vulkan --local_test_jobs=1
+```
+
+The manual suite checks actual-backend rendering, alpha, effects, borrowed
+hosting, public-header linkage and resource lifetimes. The native runner rejects
+software fallback and validation warnings/errors. The lifecycle case uses a
+hidden, nonactivating Win32 window; none of these cases opens a visible window.
+Tests are tagged `manual` and `exclusive`. The default CPU suite includes the
+runner's synthetic failure-path checks without an SDK or GPU.

@@ -2126,6 +2126,24 @@ and [docs/getting-started.md](docs/getting-started.md#environment-variables).
 
 ## 38. Building from source and CMake options
 
+### Native Bazel for Windows engines
+
+The Windows/MSVC engine profile builds the C kit directly with Bazel 7.4.1
+(pinned in `.bazelversion`), without CMake, Ninja or MSYS:
+
+```sh
+bazelisk test //:cpu_tests --config=dbg
+bazelisk build //:bui --config=dbg --config=vulkan
+```
+
+The Vulkan build needs `VULKAN_SDK`; omit `--config=vulkan` for the default
+Direct3D build without that SDK. GPU rendering, FreeType text and animation
+are included; optional image decoders, media, shell integration, accessibility,
+the file browser and bindings are off. See [the Bazel guide](docs/bazel.md)
+for requirements, targets and the scope of the software tests.
+
+### CMake and language bindings
+
 You need **CMake 3.20+**, a **C11 / C++20 compiler** (MSVC, GCC/MinGW or
 Clang) and **Python 3.11+** with headers. On Linux, also the X11 headers.
 
